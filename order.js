@@ -1,0 +1,426 @@
+// 주문 패드
+let MENU = LS.get('menu', null) || DEFAULT_MENU;
+const SHOT = CONFIG.SHOT_PRICE, TD = CONFIG.TUMBLER_DISCOUNT;
+const TEMP_TXT = { HOT: '핫', ICE: '아이스', '': '' };
+
+const S = {};
+function resetState() {
+  Object.assign(S, { screen: 'menu', cat: cats()[0], lines: [], c: {}, name: '', nameImg: '', hand: false,
+    pay: null, opt: null, vendAmt: 0, done: null, confirmHome: false });
+}
+function cats() { const o = []; MENU.forEach(m => { if (!o.includes(m.cat)) o.push(m.cat); }); return o; }
+const byId = id => MENU.find(m => m.id === id);
+const hasVend = () => S.lines.some(l => l.vend);
+const hasDrinks = () => S.lines.some(l => !l.vend);
+const lineAmt = l => l.vend ? l.price : l.qty * (l.price + l.shots * SHOT);
+const qtyUnit = l => l.vend ? '' : (l.temp === '' ? '개' : '잔');
+
+function totals() {
+  let drinks = 0, vend = 0, td = 0;
+  S.lines.forEach(l => {
+    if (l.vend) vend += l.price; else drinks += lineAmt(l);
+    if (l.tumbOk) td += Math.min(l.tumb, l.qty) * TD;
+  });
+  const cd = CONFIG.COUPONS.reduce((s, v) => s + (S.c[v] || 0) * v, 0);
+  return { sub: drinks + vend, drinks, vend, td, cd, over: td + cd > drinks, total: vend + Math.max(0, drinks - td - cd) };
+}
+
+// ───────── 화면 그리기 ─────────
+function render() {
+  const z = $('#zoomwrap');
+  let h = '';
+  if (S.screen === 'menu') h = menuScr();
+  else if (S.screen === 'discount') h = discountScr();
+  else if (S.screen === 'name') h = nameScr();
+  else if (S.screen === 'pay') h = payScr();
+  else if (S.screen === 'confirm') h = confirmScr();
+  else if (S.screen === 'qr') h = qrScr();
+  else if (S.screen === 'vend') h = vendScr();
+  else if (S.screen === 'done') h = doneScr();
+  if (S.opt) h += optModal();
+  if (S.confirmHome) h += `<div class="overlay"><div class="dialog" style="width:520px"><div class="h2">처음으로 돌아갈까요?</div>
+    <div class="sub" style="margin:12px 0 24px;font-size:18px">담은 메뉴와 입력한 내용이 모두 지워져요.</div>
+    <div class="row-btn"><button class="btn sec" style="flex:1" data-a="home-no">계속 주문</button><button class="btn pri" style="flex:1" data-a="home-yes">처음으로</button></div></div></div>`;
+  z.innerHTML = h;
+  if (S.screen === 'name') bindName();
+}
+
+function sideBar() {
+  return `<div class="side"><div class="logo" id="logo">CAFE<small>학교 카페 주문</small></div>
+    <div class="tabs">${cats().map(c => `<button class="tab ${c === S.cat ? 'on' : ''}" data-a="cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+    <button class="zoombtn" data-a="zoom">🔍 크게 보기</button></div>`;
+}
+function badges(m) {
+  if (m.temp === 'HOT_ICE') return '<span class="b hot">HOT</span><span class="b ice">ICE</span>';
+  if (m.temp === 'ICE_ONLY') return '<span class="b ice">ICE ONLY</span>';
+  if (m.temp === 'HOT_ONLY') return '<span class="b hot">HOT</span>';
+  return '';
+}
+function menuScr() {
+  const items = MENU.filter(m => m.cat === S.cat);
+  return `<div class="scr">${sideBar()}
+    <div class="main"><div class="h1">${esc(S.cat)}</div>
+      <div class="sub">메뉴를 누르면 온도와 개수를 고를 수 있어요 · 개인 텀블러 1잔당 ${won(TD)} 할인 (에스프레소·샷 제외)</div>
+      <div class="grid">${items.map(m => `<button class="card" data-a="menu" data-v="${esc(m.id)}">
+        <div class="n">${esc(m.name)}</div>${m.note ? `<div class="note" ${m.id === 'VEND' ? 'style="color:#6d6380;font-weight:600"' : ''}>${esc(m.note)}</div>` : ''}
+        <div class="p">${m.id === 'VEND' ? '금액 직접 입력' : won(m.price)}</div><div class="badges">${badges(m)}</div></button>`).join('')}</div></div>
+    ${cartPanel()}</div>`;
+}
+function lineHtml(l, i, withX) {
+  const temp = l.vend ? '<span class="t none">자판기</span>' : l.temp ? `<span class="t ${l.temp === '핫' ? 'hot' : 'ice'}">${l.temp}</span>` : '<span class="t none">기타</span>';
+  return `<div class="line">${temp}<div><b>${esc(l.name)}</b>${l.shots ? `<span class="sh">샷+${l.shots}</span>` : ''}${l.tumb ? `<span class="tumb">텀블러${l.tumb}개</span>` : ''}</div>
+    <div><div class="q">${l.vend ? '' : l.qty + qtyUnit(l)}</div><div class="a">${won(lineAmt(l))}</div></div>
+    ${withX ? `<button class="x" data-a="line-x" data-v="${i}">✕</button>` : '<span></span>'}</div>`;
+}
+function sumHtml(t, big) {
+  const cups = S.lines.filter(l => !l.vend).reduce((s, l) => s + l.qty, 0);
+  return `<div class="sum" ${big ? 'style="font-size:19px"' : ''}><div><span>주문 금액</span><span>${won(t.sub)}</span></div>
+    ${t.td ? `<div><span>텀블러 할인</span><span>−${won(t.td)}</span></div>` : ''}
+    ${CONFIG.COUPONS.filter(v => S.c[v]).map(v => `<div><span>쿠폰 ${won(v)} × ${S.c[v]}</span><span>−${won(v * S.c[v])}</span></div>`).join('')}
+    <div class="tot" ${big ? 'style="font-size:30px"' : ''}><span>결제 금액</span><span>${won(t.total)}</span></div>
+    ${t.over ? '<div class="warn">할인이 음료 금액보다 많아 음료는 0원으로 계산돼요</div>' : ''}</div>`;
+}
+function cartPanel() {
+  const t = totals(); const n = S.lines.filter(l => !l.vend).reduce((s, l) => s + l.qty, 0);
+  return `<div class="cart"><h3>장바구니 <span style="font-size:15px;color:#7a6f8a">${n ? n + '개' : ''}</span></h3>
+    <div class="list">${S.lines.length ? S.lines.map((l, i) => lineHtml(l, i, true)).join('') : '<div class="empty">메뉴를 눌러<br>담아 주세요</div>'}</div>
+    ${sumHtml(t)}
+    <div class="row-btn" style="margin-top:12px"><button class="btn sec" style="width:110px;font-size:18px" data-a="clear" ${S.lines.length ? '' : 'disabled'}>전체삭제</button>
+    <button class="btn pri" style="flex:1" data-a="menu-next" ${S.lines.length ? '' : 'disabled'}>다음</button></div></div>`;
+}
+function flow(on) {
+  const names = hasDrinks() ? ['메뉴', '할인', '이름', '결제 수단', '확인'] : ['메뉴', '이름', '확인'];
+  const idx = { menu: 1, vend: 1, discount: 2, name: hasDrinks() ? 3 : 2, pay: 4, confirm: hasDrinks() ? 5 : 3, qr: hasDrinks() ? 5 : 3 }[on];
+  return `<div class="flow">${names.map((n, i) => `<div class="fs ${i + 1 === idx ? 'on' : i + 1 < idx ? 'ok' : ''}"><b>${i + 1}</b>${n}</div>${i < names.length - 1 ? '<span class="arr">›</span>' : ''}`).join('')}
+    <button class="home" data-a="home">처음으로</button></div>`;
+}
+function orderSummary() {
+  return `<div class="panel col" style="width:420px"><div class="h2" style="font-size:20px;margin-bottom:4px">주문 내역</div>
+    <div style="flex:1;overflow:auto">${S.lines.map((l, i) => lineHtml(l, i, false)).join('')}</div>${sumHtml(totals())}</div>`;
+}
+function stepper(act, v, val, sm) {
+  return `<span class="step ${sm ? 'sm' : ''}"><button data-a="${act}" data-v="${v}" data-d="-1">−</button><span>${val}</span><button data-a="${act}" data-v="${v}" data-d="1">+</button></span>`;
+}
+
+function discountScr() {
+  const t = totals(); const tumbN = S.lines.reduce((s, l) => s + (l.tumbOk ? Math.min(l.tumb, l.qty) : 0), 0);
+  return `<div class="scr">${flow('discount')}<div class="body">
+    <div class="panel col" style="flex:1"><div class="h1">할인을 선택해 주세요</div><div class="sub">쿠폰이 없으면 바로 '다음'을 누르세요</div>
+      ${CONFIG.COUPONS.map(v => `<div class="prow" style="padding:22px 0"><div class="k" style="font-size:24px">쿠폰 ${won(v)}권</div>${stepper('coupon', v, S.c[v] || 0)}</div>`).join('')}
+      <div class="prow" style="padding:22px 0"><div class="k" style="font-size:24px">텀블러 할인<small>메뉴 담을 때 체크한 잔 수로 자동 계산 · 1잔당 ${won(TD)}</small></div>
+        <div style="font-size:22px;font-weight:900" class="P">${tumbN}개 · −${won(t.td)}</div></div>
+      <div style="margin-top:16px;background:#fff6e0;border-radius:14px;padding:14px 18px;font-size:16px;font-weight:700;color:#8a5a00">쿠폰은 음료 받을 때 직원에게 보여 주세요</div>
+      <div class="row-btn" style="margin-top:auto"><button class="btn sec" style="width:200px" data-a="go" data-v="menu">이전</button><button class="btn pri" style="flex:1" data-a="go" data-v="name">다음</button></div></div>
+    ${orderSummary()}</div></div>`;
+}
+
+function nameScr() {
+  const top = `<div class="h1">${S.hand ? '성함을 펜으로 써 주세요' : '주문자 성함을 입력해 주세요'}</div><div class="sub">음료가 나오면 성함으로 불러 드려요</div>`;
+  const body = S.hand
+    ? `<div style="position:relative;margin-top:16px"><canvas id="handCv" width="1000" height="320"></canvas>
+        <button class="btn sec" style="position:absolute;right:14px;top:14px;height:44px;font-size:16px" data-a="hand-clear">지우기</button></div>`
+    : `<div style="display:flex;gap:16px;margin-top:18px"><input id="nameBox" maxlength="20" autocomplete="off" value="${esc(S.name)}" placeholder="여기를 눌러 입력">
+        <button class="handbtn" data-a="hand-on"><span style="font-size:22px">✎</span>손글씨로 쓰기</button></div>
+        <div class="sub" style="margin-top:14px">입력칸을 누르면 키보드가 올라와요</div>`;
+  return `<div class="scr">${flow('name')}<div class="body"><div class="panel col" style="flex:1">${top}${body}
+    <div class="row-btn" style="margin-top:auto">${S.hand ? '<button class="btn sec" style="width:240px;font-size:18px" data-a="hand-off">⌨ 키보드로 입력</button>' : ''}
+      <span style="flex:1"></span><button class="btn sec" style="width:180px" data-a="go" data-v="${hasDrinks() ? 'discount' : 'menu'}">이전</button>
+      <button class="btn pri" style="width:300px" data-a="name-next">다음</button></div></div></div></div>`;
+}
+let HAND_DRAWN = false;
+function bindName() {
+  const inp = $('#nameBox');
+  if (inp) inp.addEventListener('input', () => { S.name = inp.value; });
+  const cv = $('#handCv'); if (!cv) return;
+  const ctx = cv.getContext('2d'); ctx.lineWidth = 9; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#1d1530';
+  HAND_DRAWN = false;
+  if (S.nameImg) { const im = new Image(); im.onload = () => { ctx.drawImage(im, 0, 0, 1000, 320); HAND_DRAWN = true; }; im.src = S.nameImg; }
+  let drawing = false;
+  const pt = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+  cv.addEventListener('pointerdown', e => { e.stopPropagation(); drawing = true; cv.setPointerCapture(e.pointerId); const [x, y] = pt(e); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 0.1, y); ctx.stroke(); HAND_DRAWN = true; });
+  cv.addEventListener('pointermove', e => { e.stopPropagation(); if (!drawing) return; const [x, y] = pt(e); ctx.lineTo(x, y); ctx.stroke(); });
+  ['pointerup', 'pointercancel'].forEach(t => cv.addEventListener(t, e => { e.stopPropagation(); drawing = false; }));
+}
+function exportHand() {
+  const cv = $('#handCv'); if (!cv || !HAND_DRAWN) return '';
+  const o = document.createElement('canvas'); o.width = 300; o.height = 96;
+  o.getContext('2d').drawImage(cv, 0, 0, 300, 96);
+  return o.toDataURL('image/png');
+}
+
+function payScr() {
+  const t = totals();
+  return `<div class="scr">${flow('pay')}<div class="body"><div class="col" style="flex:1">
+    <div class="h1">결제 방법을 골라 주세요</div><div class="sub">결제 금액 <b class="P" style="font-size:20px">${won(t.total)}</b></div>
+    <div style="display:flex;gap:24px;margin-top:20px">
+      <button class="paycard cash" data-a="pay" data-v="cash"><svg width="110" height="70" viewBox="0 0 120 80"><rect x="4" y="10" width="112" height="60" rx="8" fill="#1d1530"/><circle cx="60" cy="40" r="16" fill="#fff"/></svg><b>현금</b><span>음료를 받을 때<br>현금을 내 주세요</span></button>
+      <button class="paycard tr" data-a="pay" data-v="transfer"><svg width="80" height="80" viewBox="0 0 90 90"><rect x="5" y="5" width="80" height="80" rx="10" fill="none" stroke="#5b2a86" stroke-width="7"/><rect x="20" y="20" width="18" height="18" fill="#5b2a86"/><rect x="52" y="20" width="18" height="18" fill="#5b2a86"/><rect x="20" y="52" width="18" height="18" fill="#5b2a86"/><rect x="54" y="54" width="10" height="10" fill="#5b2a86"/></svg><b>계좌이체</b><span>QR을 찍어<br>${esc(CONFIG.ACCOUNT_BANK)}로 이체해 주세요</span></button></div>
+    <div style="margin-top:auto"><button class="btn sec" style="width:200px" data-a="go" data-v="name">이전</button></div></div>
+    ${orderSummary()}</div></div>`;
+}
+
+function nameView() {
+  return S.nameImg && !S.name.trim() ? `<img src="${S.nameImg}" style="height:44px;vertical-align:middle">` : `<b style="font-size:22px">${esc(S.name)}</b>`;
+}
+function confirmScr() {
+  const t = totals();
+  const rows = S.lines.map(l => `<tr><td>${l.vend ? '<span class="t none">자판기</span>' : l.temp ? `<span class="t ${l.temp === '핫' ? 'hot' : 'ice'}">${l.temp}</span>` : '<span class="t none">기타</span>'}</td>
+    <td style="font-weight:800">${esc(l.name)}${l.shots ? `<span class="sh">샷+${l.shots}</span>` : ''}</td>
+    <td>${l.tumb ? `<span class="tumb" style="font-size:14px">텀블러${l.tumb}개</span>` : '<span style="color:#bbb">—</span>'}</td>
+    <td style="font-weight:900">${l.vend ? '' : l.qty + qtyUnit(l)}</td><td style="text-align:right">${won(lineAmt(l))}</td></tr>`).join('');
+  return `<div class="scr">${flow('confirm')}<div class="body">
+    <div class="panel col" style="flex:1"><div class="h1">주문 내용을 확인해 주세요</div><div class="sub">맞으면 '주문하기'를 눌러 주세요</div>
+      <div style="flex:1;overflow:auto;margin-top:10px"><table class="ct"><tr><th>온도</th><th>메뉴</th><th>텀블러</th><th>수량</th><th style="text-align:right">금액</th></tr>${rows}</table></div>
+      <div style="display:flex;gap:30px;margin-top:16px;font-size:18px;align-items:center"><div>주문자 ${nameView()}</div><div>결제 <b style="font-size:22px" class="P">${S.pay === 'cash' ? '현금' : '계좌이체'}</b></div></div></div>
+    <div class="col" style="width:400px"><div class="panel">${sumHtml(t, true)}</div>
+      <button class="btn pri big" style="margin-top:auto;height:90px" data-a="order">주문하기</button>
+      <button class="btn sec" style="margin-top:12px" data-a="go" data-v="${hasVend() ? 'name' : 'pay'}">이전으로</button></div></div></div>`;
+}
+function qrScr() {
+  const t = totals(); const s = settings();
+  return `<div class="scr">${flow('qr')}<div class="body" style="align-items:center;justify-content:center;gap:40px">
+    <div class="panel" style="width:430px;height:460px;display:flex;align-items:center;justify-content:center;flex-direction:column">
+      <img src="${esc(s.qrUrl)}" style="width:340px;height:340px;object-fit:contain" onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
+      <div style="display:none;font-size:18px;color:#7a6f8a;text-align:center;line-height:1.6">QR 이미지가 아직 없어요<br>오른쪽 계좌번호로 보내 주세요</div></div>
+    <div style="width:540px"><div class="h1" style="font-size:36px">QR을 찍어 이체해 주세요</div>
+      <div class="sub" style="font-size:19px;margin:8px 0 22px">휴대폰 카메라로 QR을 찍거나 아래 계좌로 보내 주세요</div>
+      <div class="panel" style="border:3px solid var(--p)"><div style="font-size:17px;color:#6d6380">${esc(CONFIG.ACCOUNT_BANK)}</div>
+        <div style="font-size:38px;font-weight:900;letter-spacing:1px">${esc(CONFIG.ACCOUNT_NO)}</div>
+        <div style="display:flex;justify-content:space-between;margin-top:12px;font-size:22px;align-items:baseline"><span>보낼 금액</span><b class="P" style="font-size:32px">${won(t.total)}</b></div></div>
+      <button class="btn pri big" style="width:100%;margin-top:22px" data-a="transferred">이체했어요</button>
+      <div class="row-btn" style="margin-top:12px">${hasVend() ? '' : '<button class="btn sec" style="flex:1;font-size:18px" data-a="to-cash">현금으로 바꾸기</button>'}
+        <button class="btn sec" style="flex:1;font-size:18px" data-a="go" data-v="confirm">이전</button></div></div></div></div>`;
+}
+function vendScr() {
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', '⌫'];
+  return `<div class="scr">${flow('vend')}<div class="body" style="gap:40px">
+    <div class="col" style="flex:1"><div class="h1" style="font-size:36px">자판기 계좌이체</div>
+      <div class="sub" style="font-size:19px;margin:8px 0 24px;line-height:1.5">필요한 금액을 계좌이체하면<br>같은 금액을 현금으로 드려요</div>
+      <div class="panel" style="border:3px solid var(--p);display:flex;justify-content:space-between;align-items:center"><span style="font-size:20px;font-weight:700">이체할 금액</span><span style="font-size:52px;font-weight:900" class="P">${won(S.vendAmt)}</span></div>
+      <div class="row-btn" style="margin-top:16px">${[1000, 5000, 10000].map(v => `<button class="btn sec" style="flex:1" data-a="vend-add" data-v="${v}">+${v.toLocaleString()}</button>`).join('')}
+        <button class="btn sec" style="width:120px;font-size:18px" data-a="vend-reset">초기화</button></div>
+      <div class="sub" style="margin-top:18px">결제 방법은 계좌이체로 고정돼요 · 할인 적용 없음</div>
+      <div style="margin-top:auto"><button class="btn sec" style="width:200px" data-a="go" data-v="menu">메뉴로</button></div></div>
+    <div class="col" style="width:420px"><div class="panel" style="background:#efeaf5"><div class="keypad">${keys.map(k => `<button data-a="vend-key" data-v="${k}">${k}</button>`).join('')}</div></div>
+      <button class="btn pri big" style="margin-top:auto" data-a="vend-ok" ${S.vendAmt > 0 ? '' : 'disabled'}>장바구니에 담기</button></div></div></div>`;
+}
+function doneScr() {
+  const d = S.done; const t = d.t;
+  const notes = [];
+  if (d.pay === 'cash') notes.push('현금은 음료 받을 때 내 주세요');
+  if (d.coupons) notes.push('쿠폰도 함께 보여 주세요');
+  if (d.vend) notes.push(`직원에게 현금 ${won(d.vend)}을 받아 가세요`);
+  const who = d.name ? `<b>${esc(d.name)}</b>님을` : '성함으로';
+  return `<div class="scr done-scr">
+    <div style="font-size:30px;font-weight:700;color:#e3d2f7">${d.no ? '주문이 접수됐어요' : d.failed ? '주문을 보내는 중이에요' : '주문을 보내고 있어요…'}</div>
+    <div style="font-size:26px;margin-top:26px">주문번호</div><div class="num">${d.no || '…'}</div>
+    <div style="font-size:26px;margin-top:16px">${d.failed && !d.no ? '인터넷이 잠시 끊겼어요. 자동으로 다시 보내요.<br>직원에게 성함을 말씀해 주세요.' : `음료가 나오면 ${who} 불러 드릴게요`}</div>
+    ${notes.length ? `<div style="margin-top:30px;background:rgba(255,255,255,.14);padding:14px 26px;border-radius:16px;font-size:21px">${notes.join(' · ')}</div>` : ''}
+    <button style="position:absolute;bottom:28px;font-size:18px;color:#d8c4f0" data-a="home-yes"><span id="cd"></span> · <u>지금 처음으로</u></button></div>`;
+}
+
+// ───────── 옵션 창 ─────────
+function openOpt(m) {
+  const temp = m.temp === 'ICE_ONLY' ? 'ICE' : m.temp === 'HOT_ONLY' ? 'HOT' : m.temp === 'NONE' ? '' : null;
+  S.opt = { id: m.id, temp, cups: [{ shots: 0, tumb: false }] };
+}
+function optGroups(m, o) {
+  const g = {};
+  o.cups.forEach(c => { const k = c.shots; g[k] = g[k] || { shots: k, qty: 0, tumb: 0 }; g[k].qty++; if (c.tumb) g[k].tumb++; });
+  return Object.values(g).sort((a, b) => b.shots - a.shots);
+}
+function optModal() {
+  const o = S.opt, m = byId(o.id); if (!m) return '';
+  const unit = m.temp === 'NONE' ? '개' : '잔';
+  let tempRow = '';
+  if (m.temp === 'HOT_ICE') tempRow = `<button class="tb hot ${o.temp === 'HOT' ? 'on' : ''}" data-a="opt-temp" data-v="HOT">HOT 핫</button><button class="tb ice ${o.temp === 'ICE' ? 'on' : ''}" data-a="opt-temp" data-v="ICE">ICE 아이스</button>`;
+  else if (m.temp === 'ICE_ONLY') tempRow = '<div class="tb ice on fixed" style="display:flex;align-items:center;justify-content:center">ICE ONLY · 아이스로만 제공돼요</div>';
+  else if (m.temp === 'HOT_ONLY') tempRow = '<div class="tb hot on fixed" style="display:flex;align-items:center;justify-content:center">HOT · 따뜻하게만 제공돼요</div>';
+  const perCup = m.shot || m.tumb;
+  const cupRows = perCup ? o.cups.map((c, i) => `<tr><td style="width:110px">${i + 1}${unit}째</td>
+      <td>${m.shot ? `<span style="font-size:15px;color:#7a6f8a;margin-right:10px">샷 추가</span>${stepper('cup-shot', i, c.shots, true)}` : ''}</td>
+      <td style="text-align:right">${m.tumb ? `<button class="chk ${c.tumb ? 'on' : ''}" data-a="cup-tumb" data-v="${i}"><i>${c.tumb ? '✓' : ''}</i>텀블러 사용</button>` : ''}</td></tr>`).join('') : '';
+  const groups = optGroups(m, o);
+  const tTxt = TEMP_TXT[o.temp || ''] || '';
+  const total = o.cups.reduce((s, c) => s + m.price + c.shots * SHOT - (m.tumb && c.tumb ? TD : 0), 0);
+  const ready = m.temp !== 'HOT_ICE' || o.temp;
+  return `<div class="overlay"><div class="modal">
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><div class="h1">${esc(m.name)}</div><div style="font-size:22px;font-weight:800" class="P">${won(m.price)}</div></div>
+    ${m.note ? `<div style="margin-top:6px;font-size:17px;font-weight:800;color:var(--hot)">${esc(m.note)}</div>` : ''}
+    <div class="scroll">
+    ${tempRow ? `<div class="prow" style="padding:12px 0"><div class="k">온도</div><div class="temp">${tempRow}</div></div>` : ''}
+    <div class="prow" style="padding:12px 0"><div class="k">수량</div>${stepper('opt-qty', 0, o.cups.length)}</div>
+    ${perCup ? `<div style="font-size:15px;font-weight:800;color:var(--p);margin-top:10px">${unit}마다 고르기 <span style="font-weight:500;color:#7a6f8a">${m.shot ? `· 샷 1개 +${won(SHOT)} ` : ''}${m.tumb ? `· 텀블러 1개 −${won(TD)}` : ''}</span></div><table class="cups">${cupRows}</table>` : ''}
+    <div class="preview"><b>담기면</b><br>${groups.map(g => `${tTxt ? tTxt + ' · ' : ''}${esc(m.name)}${g.shots ? `<span class="sh">샷+${g.shots}</span>` : ''}${g.tumb ? `<span class="tumb">텀블러${g.tumb}개</span>` : ''} · ${g.qty}${unit}`).join('<br>')}</div>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0 14px"><span style="font-size:16px;color:#e0533d;font-weight:700">${ready ? '' : '온도를 골라 주세요'}</span><span style="font-size:30px;font-weight:900">${won(total)}</span></div>
+    <div class="row-btn"><button class="btn sec" style="width:200px" data-a="opt-cancel">취소</button><button class="btn pri" style="flex:1" data-a="opt-add" ${ready ? '' : 'disabled'}>장바구니 담기</button></div></div></div>`;
+}
+function addOpt() {
+  const o = S.opt, m = byId(o.id); const temp = TEMP_TXT[o.temp || ''] || '';
+  optGroups(m, o).forEach(g => {
+    const key = m.id + '|' + temp + '|' + g.shots;
+    const ex = S.lines.find(l => l.key === key);
+    if (ex) { ex.qty += g.qty; ex.tumb += g.tumb; }
+    else S.lines.push({ key, id: m.id, name: m.name, temp, shots: g.shots, qty: g.qty, tumb: g.tumb, price: m.price, tumbOk: !!m.tumb, vend: false });
+  });
+  S.opt = null;
+}
+
+// ───────── 버튼 처리 ─────────
+function onAction(a, v, d, el) {
+  const T = Number(d);
+  switch (a) {
+    case 'cat': S.cat = v; break;
+    case 'menu': { const m = byId(v); if (!m) return; if (m.id === 'VEND') { S.vendAmt = 0; S.screen = 'vend'; } else openOpt(m); break; }
+    case 'opt-temp': S.opt.temp = v; break;
+    case 'opt-qty': { const c = S.opt.cups; if (T > 0) c.push({ shots: 0, tumb: false }); else if (c.length > 1) c.pop(); break; }
+    case 'cup-shot': { const c = S.opt.cups[Number(v)]; c.shots = Math.max(0, Math.min(9, c.shots + T)); break; }
+    case 'cup-tumb': { const c = S.opt.cups[Number(v)]; c.tumb = !c.tumb; break; }
+    case 'opt-cancel': S.opt = null; break;
+    case 'opt-add': addOpt(); break;
+    case 'line-x': S.lines.splice(Number(v), 1); break;
+    case 'clear': S.lines = []; S.c = {}; break;
+    case 'menu-next': if (!S.lines.length) return; S.screen = hasDrinks() ? 'discount' : 'name'; break;
+    case 'coupon': S.c[v] = Math.max(0, (S.c[v] || 0) + T); break;
+    case 'go': if (S.screen === 'name' && S.hand) S.nameImg = exportHand() || S.nameImg; S.screen = v; break;
+    case 'home': if (!S.lines.length && S.screen === 'menu') return; S.confirmHome = true; break;
+    case 'home-no': S.confirmHome = false; break;
+    case 'home-yes': goHome(); return;
+    case 'hand-on': S.hand = true; break;
+    case 'hand-off': S.nameImg = ''; S.hand = false; break;
+    case 'hand-clear': { const cv = $('#handCv'); cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); HAND_DRAWN = false; S.nameImg = ''; return; }
+    case 'name-next': {
+      if (S.hand) { S.nameImg = exportHand(); if (!S.nameImg) { toast('성함을 써 주세요'); return; } S.name = ''; }
+      else { S.name = ($('#nameBox') || {}).value || S.name; S.nameImg = ''; if (!S.name.trim()) { toast('성함을 입력해 주세요'); return; } }
+      if (hasVend()) { S.pay = 'transfer'; S.screen = 'confirm'; } else S.screen = 'pay';
+      break;
+    }
+    case 'pay': S.pay = v; S.screen = 'confirm'; break;
+    case 'order': if (S.pay === 'transfer') S.screen = 'qr'; else { submit(); return; } break;
+    case 'transferred': submit(); return;
+    case 'to-cash': S.pay = 'cash'; S.screen = 'confirm'; break;
+    case 'vend-key': {
+      let s = String(S.vendAmt || '');
+      if (v === '⌫') s = s.slice(0, -1); else s = (s + v).replace(/^0+/, '');
+      S.vendAmt = Math.min(1000000, Number(s) || 0); break;
+    }
+    case 'vend-add': S.vendAmt = Math.min(1000000, S.vendAmt + Number(v)); break;
+    case 'vend-reset': S.vendAmt = 0; break;
+    case 'vend-ok': {
+      if (!S.vendAmt) return;
+      const ex = S.lines.find(l => l.vend);
+      if (ex) ex.price += S.vendAmt;
+      else S.lines.push({ key: 'VEND', id: 'VEND', name: '자판기 계좌이체', temp: '', shots: 0, qty: 1, tumb: 0, price: S.vendAmt, tumbOk: false, vend: true });
+      S.vendAmt = 0; S.screen = 'menu'; break;
+    }
+    case 'zoom': Zoom.set(settings().zoom, 0, 0); return;
+    default: return;
+  }
+  render();
+}
+
+function goHome() { resetState(); Zoom.reset(); closeIdle(); render(); }
+
+// ───────── 주문 보내기 (실패하면 저장해 두고 자동 재전송) ─────────
+function payload() {
+  const t = totals();
+  return {
+    clientId: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+    name: S.name.trim(), nameImg: S.name.trim() ? '' : S.nameImg, pay: S.pay,
+    sub: t.sub, td: t.td, c1000: S.c[1000] || 0, c2000: S.c[2000] || 0, cd: t.cd, total: t.total, version: CONFIG.VERSION,
+    lines: S.lines.map(l => ({ id: l.id, name: l.name, temp: l.temp, shots: l.shots, qty: l.qty, tumb: l.tumbOk ? Math.min(l.tumb, l.qty) : 0,
+      unit: l.vend ? l.price : l.price + l.shots * SHOT, amount: lineAmt(l) })),
+  };
+}
+async function submit() {
+  const p = payload(); const t = totals();
+  S.done = { clientId: p.clientId, no: null, failed: false, pay: p.pay, coupons: p.c1000 + p.c2000, vend: t.vend, name: p.name, at: Date.now() };
+  S.screen = 'done'; Zoom.reset(); render();
+  try {
+    const r = await apiPost('order', p);
+    if (S.done && S.done.clientId === p.clientId) { S.done.no = r.no; S.done.at = Date.now(); render(); }
+  } catch (e) {
+    const q = LS.get('queue', []); q.push(p); LS.set('queue', q);
+    if (S.done && S.done.clientId === p.clientId) { S.done.failed = true; render(); }
+  }
+}
+let FLUSHING = false;
+async function flushQueue() {
+  if (FLUSHING) return; const q = LS.get('queue', []); if (!q.length) return;
+  FLUSHING = true;
+  try {
+    while (q.length) {
+      const p = q[0];
+      const r = await apiPost('order', p);
+      q.shift(); LS.set('queue', q);
+      if (S.done && S.done.clientId === p.clientId) { S.done.no = r.no; S.done.at = Date.now(); render(); }
+    }
+  } catch (e) { } finally { FLUSHING = false; }
+}
+
+// ───────── 자리 비움 처리 ─────────
+let LAST_TOUCH = Date.now(), IDLE_OPEN = null;
+function closeIdle() { if (IDLE_OPEN) { IDLE_OPEN.el.remove(); IDLE_OPEN = null; } }
+function tick() {
+  const now = Date.now();
+  if (S.screen === 'done') {
+    const limit = S.done.no ? 10000 : 30000;
+    const left = Math.ceil((limit - (now - S.done.at)) / 1000);
+    const cd = $('#cd'); if (cd) cd.textContent = left > 0 ? `${left}초 뒤 처음 화면으로` : '';
+    if (left <= 0 && (S.done.no || !LS.get('queue', []).some(p => p.clientId === S.done.clientId) || now - S.done.at > 60000)) goHome();
+    return;
+  }
+  const busy = S.screen !== 'menu' || S.lines.length || S.opt;
+  if (!busy) { closeIdle(); return; }
+  if (!IDLE_OPEN && now - LAST_TOUCH > 60000) {
+    const el = document.createElement('div'); el.className = 'overlay'; el.style.zIndex = 800;
+    el.innerHTML = `<div class="dialog" style="width:540px;text-align:center"><div class="h2">계속 주문하시겠어요?</div>
+      <div class="sub" style="font-size:18px;margin:12px 0 24px"><b id="idleN">15</b>초 뒤 처음 화면으로 돌아가요</div>
+      <button class="btn pri big" style="width:100%">계속 주문할게요</button></div>`;
+    el.querySelector('button').addEventListener('click', () => { LAST_TOUCH = Date.now(); closeIdle(); });
+    $('#stage').appendChild(el); IDLE_OPEN = { el, at: now };
+  }
+  if (IDLE_OPEN) {
+    const left = 15 - Math.floor((now - IDLE_OPEN.at) / 1000);
+    const n = $('#idleN'); if (n) n.textContent = Math.max(0, left);
+    if (left <= 0) goHome();
+  }
+}
+
+// ───────── 시작 ─────────
+async function loadMenu() {
+  try {
+    const r = await apiGet('menu');
+    if (r.menu && r.menu.length) {
+      MENU = r.menu; LS.set('menu', MENU);
+      if (!cats().includes(S.cat)) S.cat = cats()[0];
+      if (S.screen === 'menu' && !S.opt) render();
+    }
+  } catch (e) { toast('메뉴를 불러오지 못해 저장된 메뉴로 보여요'); }
+}
+function init() {
+  if (settings().role === 'kitchen') { location.href = 'kitchen.html'; return; }
+  fitStage(); resetState();
+  const z = $('#zoomwrap'); Zoom.init(z);
+  z.addEventListener('click', e => {
+    const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
+    onAction(b.dataset.a, b.dataset.v, b.dataset.d, b);
+  });
+  $('#zoombar').addEventListener('click', e => { const b = e.target.closest('[data-zoomv]'); if (!b) return; const v = Number(b.dataset.zoomv); if (v <= 1) Zoom.reset(); else Zoom.set(v); });
+  $('#stage').addEventListener('pointerdown', () => { LAST_TOUCH = Date.now(); }, true);
+  // 로고 5초 길게 누르기 → 설정
+  z.addEventListener('pointerdown', e => {
+    if (!e.target.closest('#logo')) return;
+    const tm = setTimeout(() => openSettings('<button class="btn sec" data-x="reload-menu">메뉴 다시 불러오기</button>'), 5000);
+    const stop = () => { clearTimeout(tm); window.removeEventListener('pointerup', stop); window.removeEventListener('pointercancel', stop); };
+    window.addEventListener('pointerup', stop); window.addEventListener('pointercancel', stop);
+  });
+  window.onSettingsButton = async (x) => { if (x === 'reload-menu') { await loadMenu(); toast('메뉴를 다시 불러왔어요'); } };
+  render(); loadMenu();
+  setInterval(tick, 1000);
+  setInterval(flushQueue, 7000);
+  setInterval(() => { if (S.screen === 'menu' && !S.lines.length && !S.opt) loadMenu(); }, 10 * 60 * 1000);
+  startVersionCheck(() => S.screen === 'menu' && !S.lines.length && !S.opt);
+}
+init();

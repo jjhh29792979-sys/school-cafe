@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#5b2a86">
+<title>학교 카페 주문</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+  <div id="zoomwrap"></div>
+  <div id="zoombar">
+    <b>🔍 크게 보는 중</b><span style="color:#cfc4dd;font-size:16px">손가락으로 끌어서 움직여요 · 두 손가락으로 크기 조절</span>
+    <span style="margin-left:auto;display:flex;gap:10px">
+      <button data-zoomv="1.5">1.5배</button><button data-zoomv="2">2배</button><button class="reset" data-zoomv="1">원래 크기</button>
+    </span>
+  </div>
+  <div id="minimap"><div class="in"><div id="mm-rect"></div></div></div>
+</div>
+<script src="config.js"></script>
+<script src="menu-default.js"></script>
+<script src="common.js"></script>
+<script src="order.js"></script>
+</body>
+</html>

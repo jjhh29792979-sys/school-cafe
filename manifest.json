@@ -1,0 +1,10 @@
+{
+  "name": "학교 카페 주문",
+  "short_name": "카페 주문",
+  "start_url": "index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#5b2a86",
+  "theme_color": "#5b2a86",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
