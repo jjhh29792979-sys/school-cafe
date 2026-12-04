@@ -183,3 +183,18 @@ body.theme-ocean .card{box-shadow:0 2px 0 #cfe6ee}
 .reasons{display:flex;flex-wrap:wrap;gap:8px}
 .reasons button{padding:10px 16px;border-radius:12px;border:2px solid #e3dcec;font-size:17px;font-weight:800;background:#fff}
 .reasons button.on{border-color:#c62828;background:#fdecec;color:#c62828}
+
+/* ───── 회색 쟁반(계좌이체+쿠폰) · 금액 표시 ───── */
+.tray.g{background:#7a7584;color:#fff;border:2px solid #6a6574}
+.tray.g .pay{background:rgba(255,255,255,.2);color:#fff}
+.tray.g .tt.hot{color:#ffc2b5}.tray.g .tt.ice{color:#d3e7ff}
+.tray.g .paybtn{background:#fff;color:#3a3540}
+.tray.g .paid{color:#c9ffd2}
+.tray.g .del{color:#ffd6d6}
+.tray.g .nm img{filter:invert(1)}
+.amtbox{margin-top:6px;padding-top:6px;border-top:1px dashed rgba(128,128,128,.45)}
+.amt-d{font-size:12px;opacity:.8;line-height:1.4}
+.amt-d s{opacity:.85}
+.amt-t{display:flex;justify-content:space-between;align-items:baseline}
+.amt-t span{font-size:13px;opacity:.75}
+.amt-t b{font-size:20px;font-weight:900}

@@ -1,6 +1,28 @@
 // 공통 기능: 저장, 설정, 서버 통신(데모 모드 포함), 화면 비율, 테마, 설정 창, 크게 보기
 // 화면 버전은 여기서 관리합니다 (config.js 는 건드리지 않아도 됨). 고칠 때 version.json 과 같이 올리세요.
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.4.0';
+// 기본 테마: 'auto' = 날짜에 따라 자동으로 바뀜. 고정하려면 basic / xmas / ocean / spring / sunset / forest 중 하나
+const DEFAULT_THEME = 'auto';
+// 자동 테마 달력 (월-일, 위에서부터 먼저 맞는 것을 씀). 기간을 바꾸거나 줄을 더해도 됩니다.
+const THEME_SCHEDULE = [
+  { from: '12-01', to: '12-31', theme: 'xmas' },    // 12월: 크리스마스
+  { from: '03-01', to: '04-30', theme: 'spring' },  // 3~4월: 봄 벚꽃
+  { from: '05-01', to: '06-30', theme: 'forest' },  // 5~6월: 숲
+  { from: '07-01', to: '08-31', theme: 'ocean' },   // 7~8월: 바다
+  { from: '09-01', to: '11-30', theme: 'sunset' },  // 9~11월: 노을
+  { from: '01-01', to: '02-29', theme: 'basic' },   // 1~2월: 기본 보라
+];
+function autoTheme(d) {
+  d = d || new Date();
+  const md = String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const hit = THEME_SCHEDULE.find(x => x.from <= x.to ? (md >= x.from && md <= x.to) : (md >= x.from || md <= x.to));
+  return hit && THEMES[hit.theme] ? hit.theme : 'basic';
+}
+function currentThemeId() {
+  const t = settings().theme;
+  if (t === 'auto') return autoTheme();
+  return THEMES[t] ? t : 'basic';
+}
 
 // ───────── 테마 ─────────
 // p: 주 색(옆 메뉴·버튼) / pl: 연한 색(보조 버튼) / bg: 바탕 / ac: 포인트(크게 보기 버튼 등) / side: 옆 메뉴 색 / kh: 안쪽 패드 윗줄
@@ -12,8 +34,10 @@ const THEMES = {
   sunset: { name: '노을', p: '#d2601a', pl: '#fdeadb', bg: '#fff8f1', ac: '#ffd84d', side: '#d2601a', kh: '#4a2410' },
   forest: { name: '숲', p: '#2f7a4f', pl: '#e3f3e8', bg: '#f5faf6', ac: '#ffd84d', side: '#2f7a4f', kh: '#173d28' },
 };
+let THEME_OPT = null;
 function applyTheme(opt) {
-  const id = THEMES[settings().theme] ? settings().theme : 'basic'; const t = THEMES[id];
+  if (opt !== undefined) THEME_OPT = opt; opt = THEME_OPT;
+  const id = currentThemeId(); const t = THEMES[id];
   const r = document.documentElement.style;
   r.setProperty('--p', t.p); r.setProperty('--pl', t.pl); r.setProperty('--bg', t.bg);
   r.setProperty('--ac', t.ac); r.setProperty('--side', t.side); r.setProperty('--kh', t.kh);
@@ -44,13 +68,20 @@ const todayStr = () => { const d = new Date(); return d.getFullYear() + '-' + St
 const timeStr = () => new Date().toTimeString().slice(0, 8);
 
 function settings() {
-  return Object.assign({
-    theme: 'basic', ratio: '16:10', customW: 2360, customH: 1640, role: 'order', zoom: 2,
+  const saved = LS.get('settings', {}) || {};
+  const s = Object.assign({
+    theme: DEFAULT_THEME, ratio: '16:10', customW: 2360, customH: 1640, role: 'order', zoom: 2,
     apiUrl: CONFIG.API_URL, qrUrl: CONFIG.QR_IMAGE, sound: true, poll: 4,
-  }, LS.get('settings', {}));
+  }, saved);
+  // 설정 화면에서 직접 고른 적이 없으면 기본 테마를 따름
+  if (!saved.themeSet) s.theme = DEFAULT_THEME;
+  return s;
 }
 function saveSettings(s) { LS.set('settings', s); }
 const isDemo = () => !settings().apiUrl;
+
+// 자동 테마: 날짜가 바뀌면 화면 테마도 바뀌도록 30분마다 확인
+setInterval(() => { try { if (settings().theme === 'auto' && document.body && !document.body.classList.contains('theme-' + autoTheme())) applyTheme(); } catch (e) { } }, 30 * 60 * 1000);
 
 // ───────── 서버 통신 ─────────
 async function apiGet(action, params) {
@@ -206,8 +237,8 @@ function settingsForm(extraButtons) {
   wrap.className = 'overlay'; wrap.style.zIndex = 900;
   wrap.innerHTML = `<div class="dialog settings">
     <div class="h2">설정 <small>이 기기에만 저장됩니다 · 버전 ${APP_VERSION}${isDemo() ? ' · 데모 모드' : ''}</small></div>
-    <div class="srow"><div><b>테마</b><small>그날 기분에 따라 · 이 기기에 적용</small></div>
-      <div class="themes">${Object.entries(THEMES).map(([k, t]) => `<label><input type="radio" name="theme" value="${k}" ${k === (s.theme || 'basic') ? 'checked' : ''}><span><i style="background:linear-gradient(135deg,${t.side} 0 50%,${t.p} 50% 100%)"></i>${t.name}</span></label>`).join('')}</div></div>
+    <div class="srow"><div><b>테마</b><small>자동 = 날짜에 따라 바뀜 · 고르면 그 테마로 고정</small></div>
+      <div class="themes"><label><input type="radio" name="theme" value="auto" ${s.theme === 'auto' ? 'checked' : ''}><span><i style="background:conic-gradient(#c0182b 0 25%,#c9466a 0 50%,#0f6e8c 0 75%,#d2601a 0)"></i>자동 (지금: ${THEMES[autoTheme()].name})</span></label>${Object.entries(THEMES).map(([k, t]) => `<label><input type="radio" name="theme" value="${k}" ${k === (s.theme || DEFAULT_THEME) ? 'checked' : ''}><span><i style="background:linear-gradient(135deg,${t.side} 0 50%,${t.p} 50% 100%)"></i>${t.name}</span></label>`).join('')}</div></div>
     <div class="srow"><div><b>화면 비율</b><small>갤럭시탭 16:10 · 아이패드 4:3 · 직접 입력</small></div>
       ${seg('ratio', [['auto', '자동'], ['16:10', '16:10 갤럭시탭'], ['4:3', '4:3 아이패드'], ['custom', '직접 입력']], s.ratio)}</div>
     <div class="srow"><div><b>직접 입력</b><small>화면 가로 × 세로 (아이패드 기종마다 달라요)</small></div>
@@ -223,11 +254,11 @@ function settingsForm(extraButtons) {
       <span style="flex:1"></span><button class="btn sec" data-x="close">닫기</button><button class="btn pri" data-x="save">저장</button></div></div>`;
   $('#stage').appendChild(wrap);
   const before = settings().theme;
-  wrap.addEventListener('change', e => { if (e.target.name === 'theme') { const t = settings(); t.theme = e.target.value; saveSettings(t); applyTheme(); t.theme = before; saveSettings(t); } });
+  wrap.addEventListener('change', e => { if (e.target.name === 'theme') { const t = Object.assign({}, LS.get('settings', {}) || {}); const keep = { theme: t.theme, themeSet: t.themeSet }; t.theme = e.target.value; t.themeSet = true; saveSettings(t); applyTheme(); t.theme = keep.theme; t.themeSet = keep.themeSet; saveSettings(t); } });
   const read = () => {
     const v = n => ($(`input[name=${n}]:checked`, wrap) || {}).value;
     return Object.assign(settings(), {
-      theme: v('theme') || 'basic', ratio: v('ratio'), role: v('role'), zoom: Number(v('zoom')), sound: v('sound') === '1',
+      theme: v('theme') || DEFAULT_THEME, themeSet: true, ratio: v('ratio'), role: v('role'), zoom: Number(v('zoom')), sound: v('sound') === '1',
       customW: Number($('#cw', wrap).value) || 2360, customH: Number($('#ch', wrap).value) || 1640,
       poll: Math.max(2, Number($('#poll', wrap).value) || 4), qrUrl: $('#qr', wrap).value.trim(), apiUrl: $('#api', wrap).value.trim(),
     });

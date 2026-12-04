@@ -4,33 +4,75 @@ let ORDERS = [], DONE = [], PAGE = 0, SEEN = null, OK = false;
 const PENDING_DONE = new Map();   // 제작 완료 후 5초 되돌리기 대기 중
 const LOCAL = new Map();          // 서버 반영 전 화면에 먼저 보여 줄 결제 상태
 
-const isBlack = o => o.pay === 'cash' || (o.c1000 + o.c2000) > 0;
+// 쟁반 색: 현금 = 검정(k) / 계좌이체 + 쿠폰 = 회색(g) / 계좌이체만 = 흰색(w)
+const hasCoupon = o => (Number(o.c1000) || 0) + (Number(o.c2000) || 0) > 0;
+const trayKind = o => o.pay === 'cash' ? 'k' : hasCoupon(o) ? 'g' : 'w';
+const payLabel = o => ({ k: '결제 완료', g: '입금·쿠폰 확인', w: '입금 확인' })[trayKind(o)];
+const isBlack = o => trayKind(o) !== 'w';
 const isPaid = o => (LOCAL.has(o.id) ? LOCAL.get(o.id) : o.payStatus) === '결제완료';
 
 function visible() { return ORDERS.filter(o => !PENDING_DONE.has(o.id)); }
 
-function trayHtml(o) {
-  const black = isBlack(o); const paid = isPaid(o);
-  const payTxt = (o.pay === 'cash' ? '현금' : '계좌이체') + ((o.c1000 + o.c2000) ? ' · 쿠폰' : '') + ' ' + won(o.total);
+// 메뉴가 많으면 세로 2칸
+function trayTall(o) {
+  const w = o.lines.reduce((s, l) => s + (l.vend ? 2 : 1) + (l.shots && l.tumb ? 1 : 0) + (String(l.name).length > 9 && (l.shots || l.tumb) ? 0.5 : 0), 0);
+  return w > 5;
+}
+function amountHtml(o) {
+  const sub = Number(o.sub) || 0, td = Number(o.td) || 0, cd = Number(o.cd) || 0;
+  const parts = [];
+  if (td) parts.push(`텀블러 −${won(td)}`);
+  if (cd) {
+    const kinds = [Number(o.c1000) ? `1천×${o.c1000}` : '', Number(o.c2000) ? `2천×${o.c2000}` : ''].filter(Boolean).join(', ');
+    parts.push(`쿠폰 −${won(cd)}${kinds ? ` (${kinds})` : ''}`);
+  }
+  const detail = parts.length ? `<div class="amt-d">원래 ${won(sub)} · ${parts.join(' · ')}</div>` : '';
+  return `<div class="amtbox">${detail}<div class="amt-t"><span>${parts.length ? '최종 금액' : '결제 금액'}</span><b>${won(o.total)}</b></div></div>`;
+}
+function trayHtml(o, style) {
+  const kind = trayKind(o); const paid = isPaid(o);
+  const payTxt = o.pay === 'cash' ? (hasCoupon(o) ? '현금 · 쿠폰' : '현금') : (hasCoupon(o) ? '계좌이체 · 쿠폰' : '계좌이체');
   const name = o.nameImg && !o.name ? `<img src="${o.nameImg}" alt="손글씨 이름">` : esc(o.name || '(이름 없음)');
   const lines = o.lines.map(l => l.vend
     ? `<div style="font-size:15px;font-weight:700;margin-top:4px">자판기 계좌이체</div><div class="vend">현금 ${won(l.amount)} 전달</div>`
     : `<div class="ol"><span class="tt ${l.temp === '핫' ? 'hot' : 'ice'}">${esc(l.temp || '')}</span>
         <span>${esc(l.name)}${l.shots ? `<span class="sh">샷+${l.shots}</span>` : ''}${l.tumb ? `<span class="tu">텀블러${l.tumb}개</span>` : ''}</span>
         <span class="qq">${l.qty}${l.temp ? '잔' : '개'}</span></div>`).join('');
-  const payBtn = paid ? `<span class="paid">✓ ${black ? '결제 완료' : '입금 확인'}</span>`
-    : `<button class="paybtn" data-k="pay" data-id="${esc(o.id)}">${black ? '결제 완료' : '입금 확인'}</button>`;
-  return `<div class="tray ${black ? 'k' : 'w'}"><div class="hd"><span class="num">${o.no}</span><span class="tm">${esc(String(o.time).slice(0, 5))}</span><span class="pay">${payTxt}</span><button class="del" data-k="del" data-id="${esc(o.id)}">삭제</button></div>
-    <div class="nm">${name}</div><div class="lines">${lines}</div>
+  const payBtn = paid ? `<span class="paid">✓ ${payLabel(o)}</span>`
+    : `<button class="paybtn" data-k="pay" data-id="${esc(o.id)}">${payLabel(o)}</button>`;
+  return `<div class="tray ${kind}" style="${style || ''}"><div class="hd"><span class="num">${o.no}</span><span class="tm">${esc(String(o.time).slice(0, 5))}</span><span class="pay">${payTxt}</span><button class="del" data-k="del" data-id="${esc(o.id)}">삭제</button></div>
+    <div class="nm">${name}</div><div class="lines">${lines}</div>${amountHtml(o)}
     <div class="ft"><button class="mk" data-k="done" data-id="${esc(o.id)}">제작 완료</button><div>${payBtn}</div></div></div>`;
+}
+
+// 4칸 × 2줄 판에 왼쪽→오른쪽, 위→아래로 배치 (긴 주문은 세로 2칸). 자리가 없으면 다음 페이지
+function layoutPages(list) {
+  const pages = []; let grid, cur, items;
+  const fresh = () => { grid = [[0, 0, 0, 0], [0, 0, 0, 0]]; cur = 0; items = []; pages.push(items); };
+  fresh();
+  list.forEach(o => {
+    const h = trayTall(o) ? 2 : 1;
+    const tryPlace = () => {
+      for (let i = cur; i < 8; i++) {
+        const r = Math.floor(i / 4), c = i % 4;
+        if (r + h > 2) continue;
+        if (grid[r][c] || (h === 2 && grid[1][c])) continue;
+        grid[r][c] = 1; if (h === 2) grid[1][c] = 1;
+        items.push({ o, r, c, h }); cur = i + 1; return true;
+      }
+      return false;
+    };
+    if (!tryPlace()) { fresh(); tryPlace(); }
+  });
+  return pages;
 }
 
 function render() {
   const list = visible();
-  const pages = Math.max(1, Math.ceil(list.length / PER_PAGE));
+  const laid = layoutPages(list); const pages = laid.length;
   PAGE = Math.min(PAGE, pages - 1);
-  const slice = list.slice(PAGE * PER_PAGE, PAGE * PER_PAGE + PER_PAGE);
-  $('#grid').innerHTML = slice.length ? slice.map(trayHtml).join('') : '<div class="k-empty">대기 중인 주문이 없어요</div>';
+  const slice = list.length ? laid[PAGE] : [];
+  $('#grid').innerHTML = slice.length ? slice.map(it => trayHtml(it.o, `grid-row:${it.r + 1} / span ${it.h};grid-column:${it.c + 1}`)).join('') : '<div class="k-empty">대기 중인 주문이 없어요</div>';
   $('#pageNo').textContent = (PAGE + 1) + ' / ' + pages;
   $('#prev').disabled = PAGE === 0; $('#next').disabled = PAGE >= pages - 1;
   $('#kcount').innerHTML = `대기 <b>${list.length}</b>건 · 완료 <b>${DONE.length + PENDING_DONE.size}</b>건`;
@@ -65,7 +107,7 @@ function askDone(id) {
   if (!isPaid(o)) {
     const el = document.createElement('div'); el.className = 'overlay';
     el.innerHTML = `<div class="dialog" style="width:520px"><div class="h2">${o.no}번 · ${esc(o.name || '손글씨 이름')}</div>
-      <div style="font-size:19px;margin:12px 0 24px;line-height:1.5">아직 <b style="color:#e0533d">${isBlack(o) ? '결제 완료' : '입금 확인'}</b> 전이에요.<br>그래도 제작 완료로 넘길까요?</div>
+      <div style="font-size:19px;margin:12px 0 24px;line-height:1.5">아직 <b style="color:#e0533d">${payLabel(o)}</b> 전이에요.<br>그래도 제작 완료로 넘길까요?</div>
       <div class="row-btn"><button class="btn sec" style="flex:1" data-x="no">취소</button><button class="btn" style="flex:1;background:#151217;color:#fff" data-x="yes">그래도 완료</button></div></div>`;
     $('#stage').appendChild(el);
     el.addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (!x) return; el.remove(); if (x.dataset.x === 'yes') markDone(o); });
