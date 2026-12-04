@@ -5,7 +5,7 @@ const CONFIG = {
   // Code.gs 의 API_KEY 와 똑같이 맞춰 주세요.
   API_KEY: 'school-cafe',
   // 설정 화면 비밀번호 (로고 5초 길게 누르기 → 입력)
-  ADMIN_PIN: '1234',
+  ADMIN_PIN: '0814',
 
   ACCOUNT_BANK: '카카오뱅크',
   ACCOUNT_NO: '3333-36-9828870',
