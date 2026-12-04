@@ -20,7 +20,7 @@ function trayHtml(o) {
         <span class="qq">${l.qty}${l.temp ? '잔' : '개'}</span></div>`).join('');
   const payBtn = paid ? `<span class="paid">✓ ${black ? '결제 완료' : '입금 확인'}</span>`
     : `<button class="paybtn" data-k="pay" data-id="${esc(o.id)}">${black ? '결제 완료' : '입금 확인'}</button>`;
-  return `<div class="tray ${black ? 'k' : 'w'}"><div class="hd"><span class="num">${o.no}</span><span class="tm">${esc(String(o.time).slice(0, 5))}</span><span class="pay">${payTxt}</span></div>
+  return `<div class="tray ${black ? 'k' : 'w'}"><div class="hd"><span class="num">${o.no}</span><span class="tm">${esc(String(o.time).slice(0, 5))}</span><span class="pay">${payTxt}</span><button class="del" data-k="del" data-id="${esc(o.id)}">삭제</button></div>
     <div class="nm">${name}</div><div class="lines">${lines}</div>
     <div class="ft"><button class="mk" data-k="done" data-id="${esc(o.id)}">제작 완료</button><div>${payBtn}</div></div></div>`;
 }
@@ -82,11 +82,50 @@ function markDone(o) {
   const b = $('#undoBtn'); if (b) b.onclick = () => { clearTimeout(PENDING_DONE.get(o.id)); PENDING_DONE.delete(o.id); render(); $('#toast').classList.remove('show'); };
 }
 
+// ───────── 주문 삭제 (사유 + 비밀번호, 시트에는 '삭제'로 남음) ─────────
+const DEL_REASONS = ['잘못 주문', '중복 주문', '손님 취소', '개인 사유', '기타'];
+function askDelete(o, after) {
+  if (!o) return;
+  let reason = '';
+  const el = document.createElement('div'); el.className = 'overlay'; el.style.zIndex = 700;
+  const summary = o.lines.map(l => l.vend ? '자판기 ' + won(l.amount) : `${esc(l.temp)} ${esc(l.name)} ${l.qty}${l.temp ? '잔' : '개'}`).join(', ');
+  el.innerHTML = `<div class="dialog" style="width:640px">
+    <div class="h2" style="color:#c62828">${o.no}번 주문을 정말 삭제하시겠습니까?</div>
+    <div class="sub" style="font-size:17px;margin:8px 0 16px">${esc(o.name || '손글씨 이름')} · ${summary} · ${won(o.total)}<br>시트에는 지워지지 않고 <b>'삭제'</b>와 사유가 기록돼요.</div>
+    <div style="font-weight:800;margin-bottom:8px">삭제 사유</div>
+    <div class="reasons">${DEL_REASONS.map(r => `<button data-r="${r}">${r}</button>`).join('')}</div>
+    <input class="field" id="delMemo" maxlength="60" placeholder="자세한 사유 (선택, '기타'는 꼭 적어 주세요)" style="margin-top:10px">
+    <div style="font-weight:800;margin:16px 0 8px">비밀번호</div>
+    <input class="field" id="delPin" type="password" inputmode="numeric" autocomplete="off" placeholder="삭제 비밀번호">
+    <div class="row-btn" style="margin-top:20px"><button class="btn sec" style="flex:1" data-x="no">취소</button><button class="btn" style="flex:1;background:#c62828;color:#fff" data-x="yes">삭제하기</button></div></div>`;
+  $('#stage').appendChild(el);
+  el.addEventListener('click', async e => {
+    const r = e.target.closest('[data-r]');
+    if (r) { reason = r.dataset.r; $$('[data-r]', el).forEach(b => b.classList.toggle('on', b === r)); return; }
+    const x = e.target.closest('[data-x]'); if (!x) return;
+    if (x.dataset.x === 'no') { el.remove(); return; }
+    const memo = $('#delMemo', el).value.trim(); const pin = $('#delPin', el).value.trim();
+    if (!reason) { toast('삭제 사유를 골라 주세요'); return; }
+    if (reason === '기타' && !memo) { toast("'기타'는 사유를 적어 주세요"); return; }
+    if (!pin) { toast('비밀번호를 넣어 주세요'); return; }
+    x.disabled = true;
+    try {
+      await apiPost('status', { id: o.id, field: 'delete', value: memo ? reason + ' - ' + memo : reason, pin });
+      el.remove(); ORDERS = ORDERS.filter(y => y.id !== o.id); DONE = DONE.filter(y => y.id !== o.id); render();
+      toast(`${o.no}번 주문을 삭제했어요 (${esc(reason)})`); if (after) after(); poll();
+    } catch (err) {
+      x.disabled = false;
+      toast(/pin/.test(err.message) ? '비밀번호가 맞지 않아요' : '삭제하지 못했어요. 다시 눌러 주세요');
+      if (/pin/.test(err.message)) { $('#delPin', el).value = ''; $('#delPin', el).focus(); }
+    }
+  });
+}
+
 function showHistory() {
   const el = document.createElement('div'); el.className = 'overlay';
   const rows = DONE.length ? DONE.map(o => `<div class="hr"><b style="font-size:22px">${o.no}</b><span>${esc(String(o.time).slice(0, 5))}</span>
       <span>${esc(o.name || '손글씨')} · ${o.lines.map(l => l.vend ? '자판기 ' + won(l.amount) : esc(l.temp + ' ' + l.name) + ' ' + l.qty).join(', ')}</span>
-      <span>${o.pay === 'cash' ? '현금' : '계좌'} ${won(o.total)}</span><button class="btn sec" style="height:44px;font-size:16px" data-x="restore" data-id="${esc(o.id)}">복구</button></div>`).join('')
+      <span>${o.pay === 'cash' ? '현금' : '계좌'} ${won(o.total)}</span><span style="display:flex;gap:6px"><button class="btn sec" style="height:44px;font-size:16px;padding:0 12px" data-x="restore" data-id="${esc(o.id)}">복구</button><button class="btn" style="height:44px;font-size:16px;padding:0 12px;background:#fdecec;color:#c62828" data-x="del" data-id="${esc(o.id)}">삭제</button></span></div>`).join('')
     : '<div class="sub" style="padding:30px 0;text-align:center">오늘 완료된 주문이 없어요</div>';
   el.innerHTML = `<div class="dialog hist"><div class="h2">오늘 완료 내역 <small>최근 40건</small></div><div style="margin:10px 0">${rows}</div>
     <div class="row-btn" style="justify-content:flex-end"><button class="btn pri" data-x="close">닫기</button></div></div>`;
@@ -94,6 +133,7 @@ function showHistory() {
   el.addEventListener('click', async e => {
     const x = e.target.closest('[data-x]'); if (!x) return;
     if (x.dataset.x === 'close') el.remove();
+    if (x.dataset.x === 'del') { const o = DONE.find(y => y.id === x.dataset.id); el.remove(); askDelete(o); return; }
     if (x.dataset.x === 'restore') {
       try { await apiPost('status', { id: x.dataset.id, field: 'make', value: 'wait' }); el.remove(); toast('주문을 다시 올렸어요'); poll(); }
       catch (err) { toast('복구하지 못했어요'); }
@@ -102,13 +142,15 @@ function showHistory() {
 }
 
 function init() {
-  if (settings().role !== 'kitchen') { const s = settings(); s.role = 'kitchen'; saveSettings(s); }
-  fitStage();
+  const PREVIEW = /preview/.test(location.search + location.hash);
+  if (!PREVIEW && settings().role !== 'kitchen') { const s = settings(); s.role = 'kitchen'; saveSettings(s); }
+  applyTheme({ snow: false }); fitStage();   // 직원 화면은 눈 효과 없이
   const d = new Date(); $('#kdate').textContent = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
   $('#grid').addEventListener('click', e => {
     const b = e.target.closest('[data-k]'); if (!b) return;
     if (b.dataset.k === 'pay') setPay(b.dataset.id);
     if (b.dataset.k === 'done') askDone(b.dataset.id);
+    if (b.dataset.k === 'del') askDelete(ORDERS.find(x => x.id === b.dataset.id));
   });
   $('#prev').onclick = () => { PAGE = Math.max(0, PAGE - 1); render(); };
   $('#next').onclick = () => { PAGE++; render(); };

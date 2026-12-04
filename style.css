@@ -2,10 +2,10 @@
 html,body{width:100%;height:100%;overflow:hidden;background:#1d1530;font-family:'Pretendard','Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;color:#1d1530;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 button{font-family:inherit;border:0;cursor:pointer;color:inherit;background:none}
 input{font-family:inherit;user-select:text;-webkit-user-select:text}
-#stage{position:absolute;left:50%;top:50%;transform-origin:center;background:#f7f4fb;overflow:hidden}
+#stage{position:absolute;left:50%;top:50%;transform-origin:center;background:var(--bg);overflow:hidden}
 #zoomwrap{position:absolute;inset:0;transform-origin:0 0}
 body.zoomed #zoomwrap{touch-action:none}
-:root{--p:#5b2a86;--pl:#efe7f7;--hot:#e0533d;--ice:#2f80d8;--ink:#1d1530;--mut:#6d6380}
+:root{--p:#5b2a86;--pl:#efe7f7;--bg:#f7f4fb;--ac:#ffd84d;--side:#5b2a86;--kh:#2a1d3d;--hot:#e0533d;--ice:#2f80d8;--ink:#1d1530;--mut:#6d6380}
 .P{color:var(--p)}
 .hidden{display:none!important}
 .h1{font-size:30px;font-weight:900}
@@ -43,13 +43,13 @@ body.zoomed #zoomwrap{touch-action:none}
 
 /* ───── 주문 패드 ───── */
 .scr{position:absolute;inset:0}
-.side{position:absolute;left:0;top:0;bottom:0;width:190px;background:var(--p);color:#fff;padding:22px 14px;display:flex;flex-direction:column}
+.side{position:absolute;left:0;top:0;bottom:0;width:190px;background:var(--side);color:#fff;padding:22px 14px;display:flex;flex-direction:column}
 .logo{font-size:30px;font-weight:900;letter-spacing:1px;margin:0 6px 18px}
 .logo small{display:block;font-size:13px;font-weight:500;color:#d8c4f0;letter-spacing:0}
 .tabs{flex:1;overflow:auto}
 .tab{display:block;width:100%;text-align:left;font-size:21px;font-weight:700;padding:13px 16px;border-radius:14px;margin-bottom:5px;color:#e6d9f5}
-.tab.on{background:#fff;color:var(--p)}
-.zoombtn{background:#ffd84d;color:#2a1d3d;border-radius:14px;padding:12px;font-size:18px;font-weight:900;margin-top:10px}
+.tab.on{background:#fff;color:var(--side)}
+.zoombtn{background:var(--ac);color:#2a1d3d;border-radius:14px;padding:12px;font-size:18px;font-weight:900;margin-top:10px}
 .main{position:absolute;left:190px;top:0;bottom:0;right:360px;padding:24px 26px;overflow:auto}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:18px;padding-bottom:20px}
 .card{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;background:#fff;border-radius:20px;padding:18px;box-shadow:0 2px 0 #e2d9ee;height:150px;position:relative;text-align:left;width:100%}
@@ -93,7 +93,7 @@ body.zoomed #zoomwrap{touch-action:none}
 .chk{display:inline-flex;align-items:center;gap:8px;font-size:17px;font-weight:800}
 .chk i{width:36px;height:36px;border-radius:9px;border:3px solid #b79ad8;display:inline-flex;align-items:center;justify-content:center;font-style:normal;color:#fff;font-weight:900}
 .chk.on i{background:var(--p);border-color:var(--p)}
-.preview{background:#f7f4fb;border-radius:14px;padding:10px 16px;margin:12px 0;font-size:16px;line-height:1.75}
+.preview{background:var(--bg);border-radius:14px;padding:10px 16px;margin:12px 0;font-size:16px;line-height:1.75}
 .ct{width:100%;border-collapse:collapse;font-size:19px}
 .ct th{font-size:14px;color:#7a6f8a;text-align:left;padding:8px 6px;border-bottom:2px solid var(--ink)}
 .ct td{padding:11px 6px;border-bottom:1px solid #eee7f4}
@@ -106,12 +106,12 @@ body.zoomed #zoomwrap{touch-action:none}
 #handCv{width:100%;height:320px;border:3px dashed #b79ad8;border-radius:22px;background:#fdfbff;touch-action:none;display:block}
 .keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 .keypad button{height:70px;border-radius:14px;background:#fff;box-shadow:0 2px 0 #d9d0e6;font-size:28px;font-weight:800}
-.done-scr{background:var(--p);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.done-scr{background:var(--side);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
 .done-scr .num{font-size:190px;font-weight:900;line-height:1}
 #zoombar{position:absolute;left:0;right:0;top:0;height:62px;background:rgba(42,29,61,.93);color:#fff;display:none;align-items:center;padding:0 22px;gap:14px;font-size:18px;z-index:400}
 body.zoomed #zoombar{display:flex}
 #zoombar button{background:#3d2f52;color:#fff;padding:9px 16px;border-radius:10px;font-size:17px;font-weight:800}
-#zoombar button.on{background:#ffd84d;color:#2a1d3d}
+#zoombar button.on{background:var(--ac);color:#2a1d3d}
 #zoombar .reset{background:#fff;color:#2a1d3d}
 #minimap{position:absolute;right:20px;bottom:20px;width:180px;height:112px;background:rgba(255,255,255,.95);border:2px solid var(--p);border-radius:12px;padding:6px;display:none;z-index:400}
 body.zoomed #minimap{display:block}
@@ -119,7 +119,7 @@ body.zoomed #minimap{display:block}
 #mm-rect{position:absolute;border:3px solid var(--hot);border-radius:4px}
 
 /* ───── 주문 확인 패드 ───── */
-.k-hd{height:64px;background:#2a1d3d;color:#fff;display:flex;align-items:center;padding:0 22px;gap:20px;position:absolute;left:0;right:0;top:0}
+.k-hd{height:64px;background:var(--kh);color:#fff;display:flex;align-items:center;padding:0 22px;gap:20px;position:absolute;left:0;right:0;top:0}
 .k-hd .pg{background:#3d2f52;color:#fff;padding:8px 16px;border-radius:10px;font-size:18px;font-weight:800}
 .k-hd .pg:disabled{opacity:.3}
 .legend{display:flex;gap:8px;font-size:13px}.legend span{padding:3px 9px;border-radius:6px;font-weight:800}
@@ -155,4 +155,31 @@ body.zoomed #minimap{display:block}
 .amt{font-size:13px;opacity:.7;text-align:right}
 .k-empty{grid-column:1/-1;grid-row:1/-1;display:flex;align-items:center;justify-content:center;font-size:26px;color:#7a6f8a;font-weight:700}
 .hist{width:820px}
-.hist .hr{display:grid;grid-template-columns:60px 90px 1fr 120px 90px;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #eee7f4;font-size:17px}
+.hist .hr{display:grid;grid-template-columns:60px 80px 1fr 120px 150px;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #eee7f4;font-size:17px}
+
+/* ───── 테마 ───── */
+.themes{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;max-width:560px}
+.themes input{display:none}
+.themes span{display:flex;align-items:center;gap:8px;padding:8px 12px;border:2px solid #e3dcec;border-radius:12px;font-size:15px;font-weight:800;background:#fff;cursor:pointer}
+.themes i{width:22px;height:22px;border-radius:50%;display:inline-block}
+.themes input:checked+span{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink) inset}
+#snow{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:350}
+#snow i{position:absolute;top:-12px;border-radius:50%;background:#fff;box-shadow:0 0 4px rgba(120,140,160,.6);opacity:.9;animation:snowfall linear infinite}
+@keyframes snowfall{0%{transform:translate(0,-20px)}50%{transform:translate(24px,calc(var(--stage-h,800px)/2))}100%{transform:translate(-12px,calc(var(--stage-h,800px) + 20px))}}
+@media (prefers-reduced-motion:reduce){#snow{display:none}}
+body.theme-xmas .side{background:linear-gradient(180deg,#1d5a3a 0%,#174a30 100%)}
+body.theme-xmas .side::after{content:'';position:absolute;left:0;right:0;top:0;height:10px;background:repeating-linear-gradient(90deg,#c0182b 0 18px,#fff 18px 36px)}
+body.theme-xmas .logo small::after{content:' · Merry Christmas';color:#f3d36b}
+body.theme-xmas .card{box-shadow:0 2px 0 #ead9cf}
+body.theme-xmas .card::after{content:'';position:absolute;right:14px;top:14px;width:12px;height:12px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ff8a8a,#c0182b 60%);box-shadow:-18px 0 0 -1px #e8b931}
+body.theme-xmas .done-scr{background:radial-gradient(circle at 50% 30%,#2a7a50,#123d27)}
+body.theme-xmas .k-hd{background:repeating-linear-gradient(90deg,#123d27 0 120px,#15452c 120px 240px)}
+body.theme-spring .card{box-shadow:0 2px 0 #f6d3dc}
+body.theme-ocean .card{box-shadow:0 2px 0 #cfe6ee}
+
+/* ───── 주문 삭제 ───── */
+.tray .del{font-size:12px;font-weight:800;padding:4px 8px;border-radius:7px;margin-left:6px;border:1.5px solid currentColor;opacity:.55}
+.tray.k .del{color:#ff9b9b}.tray.w .del{color:#c62828}
+.reasons{display:flex;flex-wrap:wrap;gap:8px}
+.reasons button{padding:10px 16px;border-radius:12px;border:2px solid #e3dcec;font-size:17px;font-weight:800;background:#fff}
+.reasons button.on{border-color:#c62828;background:#fdecec;color:#c62828}

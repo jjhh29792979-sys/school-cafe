@@ -1,7 +1,7 @@
 // ───────── 여기만 고치면 됩니다 ─────────
 const CONFIG = {
   // Apps Script 웹앱 URL (배포 후 받은 주소). 비워 두면 '데모 모드'로 태블릿 한 대 안에서만 시험 동작합니다.
-  API_URL: '',
+  API_URL: 'https://script.google.com/macros/s/AKfycbz3V4D0U64H8UwfW2c11Xk-IiMHwVrDrroSdo4E7C0t7jpXSTNdgjqbEBc6mpD4zfUN1Q/exec',
   // Code.gs 의 API_KEY 와 똑같이 맞춰 주세요.
   API_KEY: 'school-cafe',
   // 설정 화면 비밀번호 (로고 5초 길게 누르기 → 입력)

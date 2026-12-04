@@ -154,7 +154,7 @@ function payScr() {
     <div class="h1">결제 방법을 골라 주세요</div><div class="sub">결제 금액 <b class="P" style="font-size:20px">${won(t.total)}</b></div>
     <div style="display:flex;gap:24px;margin-top:20px">
       <button class="paycard cash" data-a="pay" data-v="cash"><svg width="110" height="70" viewBox="0 0 120 80"><rect x="4" y="10" width="112" height="60" rx="8" fill="#1d1530"/><circle cx="60" cy="40" r="16" fill="#fff"/></svg><b>현금</b><span>음료를 받을 때<br>현금을 내 주세요</span></button>
-      <button class="paycard tr" data-a="pay" data-v="transfer"><svg width="80" height="80" viewBox="0 0 90 90"><rect x="5" y="5" width="80" height="80" rx="10" fill="none" stroke="#5b2a86" stroke-width="7"/><rect x="20" y="20" width="18" height="18" fill="#5b2a86"/><rect x="52" y="20" width="18" height="18" fill="#5b2a86"/><rect x="20" y="52" width="18" height="18" fill="#5b2a86"/><rect x="54" y="54" width="10" height="10" fill="#5b2a86"/></svg><b>계좌이체</b><span>QR을 찍어<br>${esc(CONFIG.ACCOUNT_BANK)}로 이체해 주세요</span></button></div>
+      <button class="paycard tr" data-a="pay" data-v="transfer"><svg style="color:var(--p)" width="80" height="80" viewBox="0 0 90 90"><rect x="5" y="5" width="80" height="80" rx="10" fill="none" stroke="currentColor" stroke-width="7"/><rect x="20" y="20" width="18" height="18" fill="currentColor"/><rect x="52" y="20" width="18" height="18" fill="currentColor"/><rect x="20" y="52" width="18" height="18" fill="currentColor"/><rect x="54" y="54" width="10" height="10" fill="currentColor"/></svg><b>계좌이체</b><span>QR을 찍어<br>${esc(CONFIG.ACCOUNT_BANK)}로 이체해 주세요</span></button></div>
     <div style="margin-top:auto"><button class="btn sec" style="width:200px" data-a="go" data-v="name">이전</button></div></div>
     ${orderSummary()}</div></div>`;
 }
@@ -201,7 +201,7 @@ function vendScr() {
         <button class="btn sec" style="width:120px;font-size:18px" data-a="vend-reset">초기화</button></div>
       <div class="sub" style="margin-top:18px">결제 방법은 계좌이체로 고정돼요 · 할인 적용 없음</div>
       <div style="margin-top:auto"><button class="btn sec" style="width:200px" data-a="go" data-v="menu">메뉴로</button></div></div>
-    <div class="col" style="width:420px"><div class="panel" style="background:#efeaf5"><div class="keypad">${keys.map(k => `<button data-a="vend-key" data-v="${k}">${k}</button>`).join('')}</div></div>
+    <div class="col" style="width:420px"><div class="panel" style="background:var(--pl)"><div class="keypad">${keys.map(k => `<button data-a="vend-key" data-v="${k}">${k}</button>`).join('')}</div></div>
       <button class="btn pri big" style="margin-top:auto" data-a="vend-ok" ${S.vendAmt > 0 ? '' : 'disabled'}>장바구니에 담기</button></div></div></div>`;
 }
 function doneScr() {
@@ -328,7 +328,7 @@ function payload() {
   return {
     clientId: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
     name: S.name.trim(), nameImg: S.name.trim() ? '' : S.nameImg, pay: S.pay,
-    sub: t.sub, td: t.td, c1000: S.c[1000] || 0, c2000: S.c[2000] || 0, cd: t.cd, total: t.total, version: CONFIG.VERSION,
+    sub: t.sub, td: t.td, c1000: S.c[1000] || 0, c2000: S.c[2000] || 0, cd: t.cd, total: t.total, version: APP_VERSION,
     lines: S.lines.map(l => ({ id: l.id, name: l.name, temp: l.temp, shots: l.shots, qty: l.qty, tumb: l.tumbOk ? Math.min(l.tumb, l.qty) : 0,
       unit: l.vend ? l.price : l.price + l.shots * SHOT, amount: lineAmt(l) })),
   };
@@ -400,8 +400,9 @@ async function loadMenu() {
   } catch (e) { toast('메뉴를 불러오지 못해 저장된 메뉴로 보여요'); }
 }
 function init() {
-  if (settings().role === 'kitchen') { location.href = 'kitchen.html'; return; }
-  fitStage(); resetState();
+  const PREVIEW = /preview/.test(location.search + location.hash);
+  if (settings().role === 'kitchen' && !PREVIEW) { location.href = 'kitchen.html'; return; }
+  applyTheme(); fitStage(); resetState();
   const z = $('#zoomwrap'); Zoom.init(z);
   z.addEventListener('click', e => {
     const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;

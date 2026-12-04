@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>연결 점검</title>
+<style>
+body{font-family:'Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;background:#f7f4fb;color:#1d1530;margin:0;padding:30px}
+.box{max-width:820px;margin:0 auto;background:#fff;border-radius:22px;padding:28px 32px}
+h1{font-size:28px;margin:0 0 6px}p{color:#6d6380;margin:4px 0}
+button{font-family:inherit;font-size:20px;font-weight:900;border:0;border-radius:14px;padding:16px 26px;background:#5b2a86;color:#fff;margin-top:18px;cursor:pointer}
+button:disabled{opacity:.4}
+ol{padding-left:22px;font-size:18px;line-height:1.5}
+li{margin:12px 0}
+.ok{color:#1f9d4a;font-weight:800}.bad{color:#d1402b;font-weight:800}.wait{color:#999}
+.hint{display:block;font-size:15px;color:#8a5a00;background:#fff6e0;border-radius:10px;padding:8px 12px;margin-top:6px}
+code{background:#f2eef6;padding:2px 6px;border-radius:6px;font-size:14px;word-break:break-all}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>학교 카페 — 서버 연결 점검</h1>
+  <p>서버 주소: <code id="url"></code></p>
+  <p>점검하면 이름이 <b>[연결테스트]</b>인 주문이 1건 만들어지고 바로 '완료'로 바뀝니다. 오늘 주문번호 1번을 쓰게 되니 아래 안내를 참고하세요.</p>
+  <button id="run">전체 점검 시작</button>
+  <ol id="list"></ol>
+  <div id="after" style="display:none;margin-top:16px;font-size:16px;line-height:1.6;background:#efe7f7;border-radius:12px;padding:14px 18px">
+    <b>점검 뒤 정리 (선택)</b><br>
+    · 스프레드시트 <b>주문</b>·<b>주문상세</b> 시트에서 [연결테스트] 줄을 지워도 됩니다.<br>
+    · 오늘 주문번호를 다시 1번부터 쓰려면: Apps Script → 왼쪽 톱니바퀴 <b>프로젝트 설정</b> → 맨 아래 <b>스크립트 속성</b>에서 <code id="cntKey"></code> 를 삭제하세요.
+  </div>
+</div>
+<script src="config.js"></script>
+<script src="menu-default.js"></script>
+<script src="common.js"></script>
+<script>
+const steps = [
+  ['서버 응답 (ping)', async () => { const r = await apiGet('ping'); return r.demo ? '데모 모드 (API_URL 비어 있음)' : '응답 시각 ' + r.time; }],
+  ['메뉴 불러오기', async () => { const r = await apiGet('menu'); if (!r.menu.length) throw new Error('메뉴가 0개 — setup 을 실행했는지 확인'); return r.menu.length + '개 (첫 메뉴: ' + r.menu[0].name + ')'; }],
+  ['주문 저장', async ctx => {
+    const r = await apiPost('order', { clientId: 'test-' + Date.now(), name: '[연결테스트]', nameImg: '', pay: 'cash', sub: 2000, td: 0, c1000: 0, c2000: 0, cd: 0, total: 2000, version: APP_VERSION + '-test',
+      lines: [{ id: 'C01', name: '아메리카노', temp: '아이스', shots: 1, qty: 1, tumb: 0, unit: 2000, amount: 2000 }] });
+    ctx.id = r.id; return '주문번호 ' + r.no + '번 (ID ' + r.id + ')';
+  }],
+  ['안쪽 패드에서 주문 보이기', async ctx => {
+    const r = await apiGet('orders'); const o = (r.orders || []).find(x => x.id === ctx.id);
+    if (!o) throw new Error('방금 주문이 목록에 없음'); ctx.today = r.today;
+    return `${o.no}번 · ${o.lines.map(l => l.temp + ' ' + l.name + (l.shots ? ' 샷+' + l.shots : '') + ' ' + l.qty + '잔').join(', ')} · ${o.payStatus}`;
+  }],
+  ['결제 완료 버튼', async ctx => { await apiPost('status', { id: ctx.id, field: 'pay', value: 'paid' }); return '저장됨'; }],
+  ['제작 완료 버튼', async ctx => { await apiPost('status', { id: ctx.id, field: 'make', value: 'done' }); return '저장됨'; }],
+  ['완료 내역으로 이동 확인', async ctx => {
+    const r = await apiGet('orders');
+    if ((r.orders || []).some(x => x.id === ctx.id)) throw new Error('아직 대기 목록에 있음');
+    const d = (r.done || []).find(x => x.id === ctx.id); if (!d) throw new Error('완료 목록에 없음');
+    return '결제상태 ' + d.payStatus + ' · 제작상태 ' + d.make;
+  }],
+];
+function hint(msg) {
+  if (/key/.test(msg)) return 'Code.gs 의 API_KEY 와 config.js 의 API_KEY 가 같은지 확인하세요.';
+  if (/Failed to fetch|NetworkError|Load failed|abort/i.test(msg)) return '배포 → 배포 관리에서 액세스 권한이 "모든 사용자"인지, 주소가 …/exec 로 끝나는지 확인하세요. 학교망 차단일 수도 있어요(휴대폰 데이터로도 시험).';
+  if (/JSON|Unexpected token/i.test(msg)) return '서버가 JSON 대신 다른 화면을 보냈어요. 배포 권한(모든 사용자) 또는 배포 주소를 확인하세요.';
+  if (/Cannot read|undefined|getSheetByName|null/i.test(msg)) return 'Apps Script 에서 setup 함수를 실행했는지 확인하세요.';
+  if (/unknown action/.test(msg)) return 'Code.gs 최신본으로 붙여 넣고 "배포 관리 → 새 버전"으로 다시 배포하세요.';
+  return '';
+}
+$('#url').textContent = settings().apiUrl || '(비어 있음 → 데모 모드)';
+$('#run').onclick = async () => {
+  $('#run').disabled = true; const list = $('#list'); list.innerHTML = ''; const ctx = {};
+  for (const [name, fn] of steps) {
+    const li = document.createElement('li'); li.innerHTML = `${name} … <span class="wait">확인 중</span>`; list.appendChild(li);
+    try { const r = await fn(ctx); li.innerHTML = `${name} — <span class="ok">✓ ${esc(r)}</span>`; }
+    catch (e) {
+      const h = hint(e.message || String(e));
+      li.innerHTML = `${name} — <span class="bad">✗ ${esc(e.message || e)}</span>${h ? `<span class="hint">${esc(h)}</span>` : ''}`;
+      $('#run').disabled = false; return;
+    }
+  }
+  const li = document.createElement('li'); li.innerHTML = '<span class="ok" style="font-size:22px">모두 통과 — 주문 패드와 주문 확인 패드를 연결해도 됩니다 ✓</span>'; list.appendChild(li);
+  $('#cntKey').textContent = 'cnt_' + String(ctx.today || todayStr()).replace(/-/g, ''); $('#after').style.display = 'block';
+  $('#run').disabled = false;
+};
+</script>
+</body>
+</html>

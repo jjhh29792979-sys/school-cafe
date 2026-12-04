@@ -1,4 +1,37 @@
-// 공통 기능: 저장, 설정, 서버 통신(데모 모드 포함), 화면 비율, 설정 창, 크게 보기
+// 공통 기능: 저장, 설정, 서버 통신(데모 모드 포함), 화면 비율, 테마, 설정 창, 크게 보기
+// 화면 버전은 여기서 관리합니다 (config.js 는 건드리지 않아도 됨). 고칠 때 version.json 과 같이 올리세요.
+const APP_VERSION = '1.2.0';
+
+// ───────── 테마 ─────────
+// p: 주 색(옆 메뉴·버튼) / pl: 연한 색(보조 버튼) / bg: 바탕 / ac: 포인트(크게 보기 버튼 등) / side: 옆 메뉴 색 / kh: 안쪽 패드 윗줄
+const THEMES = {
+  basic:  { name: '기본 보라', p: '#5b2a86', pl: '#efe7f7', bg: '#f7f4fb', ac: '#ffd84d', side: '#5b2a86', kh: '#2a1d3d' },
+  xmas:   { name: '크리스마스', p: '#c0182b', pl: '#fbe6e8', bg: '#fbf7f0', ac: '#e8b931', side: '#1d5a3a', kh: '#123d27' },
+  ocean:  { name: '바다', p: '#0f6e8c', pl: '#dff1f7', bg: '#f2f9fb', ac: '#ffd166', side: '#0f6e8c', kh: '#0b3a4a' },
+  spring: { name: '봄 벚꽃', p: '#c9466a', pl: '#fde6ec', bg: '#fff7f9', ac: '#ffe28a', side: '#c9466a', kh: '#5c1f33' },
+  sunset: { name: '노을', p: '#d2601a', pl: '#fdeadb', bg: '#fff8f1', ac: '#ffd84d', side: '#d2601a', kh: '#4a2410' },
+  forest: { name: '숲', p: '#2f7a4f', pl: '#e3f3e8', bg: '#f5faf6', ac: '#ffd84d', side: '#2f7a4f', kh: '#173d28' },
+};
+function applyTheme(opt) {
+  const id = THEMES[settings().theme] ? settings().theme : 'basic'; const t = THEMES[id];
+  const r = document.documentElement.style;
+  r.setProperty('--p', t.p); r.setProperty('--pl', t.pl); r.setProperty('--bg', t.bg);
+  r.setProperty('--ac', t.ac); r.setProperty('--side', t.side); r.setProperty('--kh', t.kh);
+  document.body.classList.remove(...Object.keys(THEMES).map(k => 'theme-' + k));
+  document.body.classList.add('theme-' + id);
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t.side;
+  // 크리스마스: 눈 내리기 (화면 조작은 막지 않음)
+  const old = document.getElementById('snow'); if (old) old.remove();
+  if (id === 'xmas' && document.getElementById('stage') && !(opt && opt.snow === false)) {
+    const s = document.createElement('div'); s.id = 'snow';
+    let h = '';
+    for (let i = 0; i < 28; i++) {
+      const size = 4 + (i * 7) % 8, left = (i * 37) % 100, dur = 9 + (i * 5) % 9, delay = -((i * 3.7) % dur);
+      h += `<i style="left:${left}%;width:${size}px;height:${size}px;animation-duration:${dur}s;animation-delay:${delay}s"></i>`;
+    }
+    s.innerHTML = h; document.getElementById('stage').appendChild(s);
+  }
+}
 const LS = {
   get(k, d) { try { const v = localStorage.getItem('cafe_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('cafe_' + k, JSON.stringify(v)); } catch (e) { } },
@@ -12,7 +45,7 @@ const timeStr = () => new Date().toTimeString().slice(0, 8);
 
 function settings() {
   return Object.assign({
-    ratio: '16:10', customW: 2360, customH: 1640, role: 'order', zoom: 2,
+    theme: 'basic', ratio: '16:10', customW: 2360, customH: 1640, role: 'order', zoom: 2,
     apiUrl: CONFIG.API_URL, qrUrl: CONFIG.QR_IMAGE, sound: true, poll: 4,
   }, LS.get('settings', {}));
 }
@@ -80,6 +113,7 @@ const Demo = {
       const o = db.orders.find(x => x.id === d.id); if (!o) throw new Error('not found');
       if (d.field === 'pay') o.payStatus = d.value === 'paid' ? '결제완료' : (o.pay === 'cash' ? '미결제' : '입금대기');
       if (d.field === 'make') o.make = d.value === 'done' ? '완료' : d.value === 'cancel' ? '취소' : '대기';
+      if (d.field === 'delete') { if (String(d.pin) !== String(CONFIG.DELETE_PIN || '0814')) throw new Error('pin'); o.make = '삭제'; o.delReason = d.value; }
       this.save(db); return { ok: true };
     }
     throw new Error('unknown');
@@ -132,7 +166,7 @@ function startVersionCheck(isIdle) {
     try {
       const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
       const j = await r.json();
-      if (j.version && j.version !== CONFIG.VERSION && isIdle()) location.reload();
+      if (j.version && j.version !== APP_VERSION && isIdle()) location.reload();
     } catch (e) { }
   }, 5 * 60 * 1000);
 }
@@ -171,7 +205,9 @@ function settingsForm(extraButtons) {
   const wrap = document.createElement('div');
   wrap.className = 'overlay'; wrap.style.zIndex = 900;
   wrap.innerHTML = `<div class="dialog settings">
-    <div class="h2">설정 <small>이 기기에만 저장됩니다 · 버전 ${CONFIG.VERSION}${isDemo() ? ' · 데모 모드' : ''}</small></div>
+    <div class="h2">설정 <small>이 기기에만 저장됩니다 · 버전 ${APP_VERSION}${isDemo() ? ' · 데모 모드' : ''}</small></div>
+    <div class="srow"><div><b>테마</b><small>그날 기분에 따라 · 이 기기에 적용</small></div>
+      <div class="themes">${Object.entries(THEMES).map(([k, t]) => `<label><input type="radio" name="theme" value="${k}" ${k === (s.theme || 'basic') ? 'checked' : ''}><span><i style="background:linear-gradient(135deg,${t.side} 0 50%,${t.p} 50% 100%)"></i>${t.name}</span></label>`).join('')}</div></div>
     <div class="srow"><div><b>화면 비율</b><small>갤럭시탭 16:10 · 아이패드 4:3 · 직접 입력</small></div>
       ${seg('ratio', [['auto', '자동'], ['16:10', '16:10 갤럭시탭'], ['4:3', '4:3 아이패드'], ['custom', '직접 입력']], s.ratio)}</div>
     <div class="srow"><div><b>직접 입력</b><small>화면 가로 × 세로 (아이패드 기종마다 달라요)</small></div>
@@ -186,17 +222,19 @@ function settingsForm(extraButtons) {
       <button class="btn sec" data-x="test">연결 시험</button>${extraButtons || ''}
       <span style="flex:1"></span><button class="btn sec" data-x="close">닫기</button><button class="btn pri" data-x="save">저장</button></div></div>`;
   $('#stage').appendChild(wrap);
+  const before = settings().theme;
+  wrap.addEventListener('change', e => { if (e.target.name === 'theme') { const t = settings(); t.theme = e.target.value; saveSettings(t); applyTheme(); t.theme = before; saveSettings(t); } });
   const read = () => {
     const v = n => ($(`input[name=${n}]:checked`, wrap) || {}).value;
     return Object.assign(settings(), {
-      ratio: v('ratio'), role: v('role'), zoom: Number(v('zoom')), sound: v('sound') === '1',
+      theme: v('theme') || 'basic', ratio: v('ratio'), role: v('role'), zoom: Number(v('zoom')), sound: v('sound') === '1',
       customW: Number($('#cw', wrap).value) || 2360, customH: Number($('#ch', wrap).value) || 1640,
       poll: Math.max(2, Number($('#poll', wrap).value) || 4), qrUrl: $('#qr', wrap).value.trim(), apiUrl: $('#api', wrap).value.trim(),
     });
   };
   wrap.addEventListener('click', async e => {
     const x = e.target.closest('[data-x]'); if (!x) return;
-    if (x.dataset.x === 'close') wrap.remove();
+    if (x.dataset.x === 'close') { wrap.remove(); applyTheme(); }
     if (x.dataset.x === 'save') {
       const ns = read(); const roleChanged = ns.role !== settings().role; saveSettings(ns);
       if (roleChanged) location.href = ns.role === 'kitchen' ? 'kitchen.html' : 'order.html'; else location.reload();
