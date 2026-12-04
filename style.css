@@ -154,8 +154,8 @@ body.zoomed #minimap{display:block}
 .tray.k .paid{color:#7be08f}.tray.w .paid{color:#1f9d4a}
 .amt{font-size:13px;opacity:.7;text-align:right}
 .k-empty{grid-column:1/-1;grid-row:1/-1;display:flex;align-items:center;justify-content:center;font-size:26px;color:#7a6f8a;font-weight:700}
-.hist{width:820px}
-.hist .hr{display:grid;grid-template-columns:60px 80px 1fr 120px 150px;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #eee7f4;font-size:17px}
+.hist{width:1080px;display:flex;flex-direction:column}
+.hist .hr{display:grid;grid-template-columns:48px 56px minmax(0,1fr) 110px 120px 150px;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #eee7f4;font-size:16px}
 
 /* ───── 테마 ───── */
 .themes{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;max-width:560px}
@@ -184,13 +184,13 @@ body.theme-ocean .card{box-shadow:0 2px 0 #cfe6ee}
 .reasons button{padding:10px 16px;border-radius:12px;border:2px solid #e3dcec;font-size:17px;font-weight:800;background:#fff}
 .reasons button.on{border-color:#c62828;background:#fdecec;color:#c62828}
 
-/* ───── 회색 쟁반(계좌이체+쿠폰) · 금액 표시 ───── */
-.tray.g{background:#7a7584;color:#fff;border:2px solid #6a6574}
-.tray.g .pay{background:rgba(255,255,255,.2);color:#fff}
-.tray.g .tt.hot{color:#ffc2b5}.tray.g .tt.ice{color:#d3e7ff}
-.tray.g .paybtn{background:#fff;color:#3a3540}
-.tray.g .paid{color:#c9ffd2}
-.tray.g .del{color:#ffd6d6}
+/* ───── 갈색 쟁반(계좌이체+쿠폰) · 금액 표시 ───── */
+.tray.g{background:#5a3a22;color:#fff;border:2px solid #4a2f1b}
+.tray.g .pay{background:rgba(255,255,255,.18);color:#fff}
+.tray.g .tt.hot{color:#ffb4a3}.tray.g .tt.ice{color:#bfe0ff}
+.tray.g .paybtn{background:#ffe9c7;color:#4a2f1b}
+.tray.g .paid{color:#b8f5c4}
+.tray.g .del{color:#ffcfc4}
 .tray.g .nm img{filter:invert(1)}
 .amtbox{margin-top:6px;padding-top:6px;border-top:1px dashed rgba(128,128,128,.45)}
 .amt-d{font-size:12px;opacity:.8;line-height:1.4}
@@ -198,3 +198,22 @@ body.theme-ocean .card{box-shadow:0 2px 0 #cfe6ee}
 .amt-t{display:flex;justify-content:space-between;align-items:baseline}
 .amt-t span{font-size:13px;opacity:.75}
 .amt-t b{font-size:20px;font-weight:900}
+
+/* ───── 주문 내역 보기 ───── */
+.hist-list{overflow:auto;max-height:calc(var(--stage-h) - 300px);margin-top:8px}
+.datebar{display:flex;gap:10px;align-items:center;margin:12px 0 4px}
+.datebar .field{width:220px;font-size:20px}
+.hist-sum{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:16px;background:var(--pl);border-radius:12px;padding:10px 16px;margin-top:10px}
+.hist-sum:empty{display:none}
+.hist-sum b{font-size:19px}.hist-sum .del-c{color:#c62828}
+.hno{font-size:22px}.htm{color:var(--mut)}
+.hname{font-weight:800}.hitems{font-size:14px;color:var(--mut);line-height:1.4}
+.hdel{font-size:13px;color:#c62828;margin-top:2px}
+.hpay{text-align:right;font-size:14px;color:var(--mut)}.hpay b{color:var(--ink);font-size:17px}
+.hst{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.st{font-size:12px;font-weight:800;padding:3px 8px;border-radius:7px}
+.st.ok{background:#e3f6e8;color:#1f7a3a}.st.wait{background:var(--pl);color:var(--p)}.st.del{background:#fdecec;color:#c62828}.st.unpaid{background:#fff3d6;color:#8a5a00}
+.hact{display:flex;gap:6px;justify-content:flex-end}
+.btn.mini{height:40px;font-size:15px;padding:0 12px}
+.btn.delb{background:#fdecec;color:#c62828}
+.hr.gone{opacity:.55}

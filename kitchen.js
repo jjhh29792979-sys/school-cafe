@@ -75,7 +75,7 @@ function render() {
   $('#grid').innerHTML = slice.length ? slice.map(it => trayHtml(it.o, `grid-row:${it.r + 1} / span ${it.h};grid-column:${it.c + 1}`)).join('') : '<div class="k-empty">대기 중인 주문이 없어요</div>';
   $('#pageNo').textContent = (PAGE + 1) + ' / ' + pages;
   $('#prev').disabled = PAGE === 0; $('#next').disabled = PAGE >= pages - 1;
-  $('#kcount').innerHTML = `대기 <b>${list.length}</b>건 · 완료 <b>${DONE.length + PENDING_DONE.size}</b>건`;
+  $('#kcount').innerHTML = `대기 <b>${list.length}</b>건 · 완료 <b>${DONE.filter(o => o.make === '완료').length + PENDING_DONE.size}</b>건`;
 }
 
 async function poll() {
@@ -164,23 +164,13 @@ function askDelete(o, after) {
 }
 
 function showHistory() {
-  const el = document.createElement('div'); el.className = 'overlay';
-  const rows = DONE.length ? DONE.map(o => `<div class="hr"><b style="font-size:22px">${o.no}</b><span>${esc(String(o.time).slice(0, 5))}</span>
-      <span>${esc(o.name || '손글씨')} · ${o.lines.map(l => l.vend ? '자판기 ' + won(l.amount) : esc(l.temp + ' ' + l.name) + ' ' + l.qty).join(', ')}</span>
-      <span>${o.pay === 'cash' ? '현금' : '계좌'} ${won(o.total)}</span><span style="display:flex;gap:6px"><button class="btn sec" style="height:44px;font-size:16px;padding:0 12px" data-x="restore" data-id="${esc(o.id)}">복구</button><button class="btn" style="height:44px;font-size:16px;padding:0 12px;background:#fdecec;color:#c62828" data-x="del" data-id="${esc(o.id)}">삭제</button></span></div>`).join('')
-    : '<div class="sub" style="padding:30px 0;text-align:center">오늘 완료된 주문이 없어요</div>';
-  el.innerHTML = `<div class="dialog hist"><div class="h2">오늘 완료 내역 <small>최근 40건</small></div><div style="margin:10px 0">${rows}</div>
-    <div class="row-btn" style="justify-content:flex-end"><button class="btn pri" data-x="close">닫기</button></div></div>`;
-  $('#stage').appendChild(el);
-  el.addEventListener('click', async e => {
-    const x = e.target.closest('[data-x]'); if (!x) return;
-    if (x.dataset.x === 'close') el.remove();
-    if (x.dataset.x === 'del') { const o = DONE.find(y => y.id === x.dataset.id); el.remove(); askDelete(o); return; }
-    if (x.dataset.x === 'restore') {
-      try { await apiPost('status', { id: x.dataset.id, field: 'make', value: 'wait' }); el.remove(); toast('주문을 다시 올렸어요'); poll(); }
+  openHistory({ date: todayStr(), actions: {
+    restore: async o => {
+      try { await apiPost('status', { id: o.id, field: 'make', value: 'wait' }); toast(`${o.no}번 주문을 다시 올렸어요`); poll(); }
       catch (err) { toast('복구하지 못했어요'); }
-    }
-  });
+    },
+    del: (o, after) => askDelete(o, after),
+  } });
 }
 
 function init() {

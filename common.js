@@ -1,6 +1,6 @@
 // 공통 기능: 저장, 설정, 서버 통신(데모 모드 포함), 화면 비율, 테마, 설정 창, 크게 보기
 // 화면 버전은 여기서 관리합니다 (config.js 는 건드리지 않아도 됨). 고칠 때 version.json 과 같이 올리세요.
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.5.0';
 // 기본 테마: 'auto' = 날짜에 따라 자동으로 바뀜. 고정하려면 basic / xmas / ocean / spring / sunset / forest 중 하나
 const DEFAULT_THEME = 'auto';
 // 자동 테마 달력 (월-일, 위에서부터 먼저 맞는 것을 씀). 기간을 바꾸거나 줄을 더해도 됩니다.
@@ -123,7 +123,11 @@ const Demo = {
     if (action === 'orders') {
       const t = todayStr(); const os = this.load().orders.filter(o => o.date === t);
       return { ok: true, today: t, orders: os.filter(o => o.make === '대기').sort((a, b) => a.no - b.no),
-        done: os.filter(o => o.make === '완료').sort((a, b) => b.no - a.no).slice(0, 40) };
+        done: os.filter(o => o.make !== '대기').sort((a, b) => b.no - a.no) };
+    }
+    if (action === 'history') {
+      const dt = arguments[1] && arguments[1].date;
+      return { ok: true, date: dt, orders: this.load().orders.filter(o => o.date === dt).sort((a, b) => a.no - b.no) };
     }
     throw new Error('unknown');
   },
@@ -250,7 +254,7 @@ function settingsForm(extraButtons) {
     <div class="srow"><div><b>계좌 QR 이미지 주소</b><small>기본 qr.png (GitHub에 올린 파일)</small></div><input class="field" id="qr" value="${esc(s.qrUrl)}"></div>
     <div class="srow"><div><b>서버 주소 (Apps Script)</b><small>비우면 데모 모드</small></div><input class="field" id="api" value="${esc(s.apiUrl)}"></div>
     <div class="row-btn" style="margin-top:16px">
-      <button class="btn sec" data-x="test">연결 시험</button>${extraButtons || ''}
+      <button class="btn sec" data-x="test">연결 시험</button><button class="btn sec" data-x="history">📅 지난 주문 내역</button>${extraButtons || ''}
       <span style="flex:1"></span><button class="btn sec" data-x="close">닫기</button><button class="btn pri" data-x="save">저장</button></div></div>`;
   $('#stage').appendChild(wrap);
   const before = settings().theme;
@@ -266,6 +270,7 @@ function settingsForm(extraButtons) {
   wrap.addEventListener('click', async e => {
     const x = e.target.closest('[data-x]'); if (!x) return;
     if (x.dataset.x === 'close') { wrap.remove(); applyTheme(); }
+    if (x.dataset.x === 'history') { wrap.remove(); applyTheme(); openHistory({ pickDate: true, date: shiftDate(todayStr(), -1) }); return; }
     if (x.dataset.x === 'save') {
       const ns = read(); const roleChanged = ns.role !== settings().role; saveSettings(ns);
       if (roleChanged) location.href = ns.role === 'kitchen' ? 'kitchen.html' : 'order.html'; else location.reload();
@@ -344,3 +349,66 @@ const Zoom = {
     if (this.ptrs.size === 0) setTimeout(() => { this.moved = false; }, 0);
   },
 };
+
+// ───────── 주문 내역 보기 (오늘 전체 / 다른 날짜) ─────────
+function shiftDate(ds, n) { const d = new Date(ds + 'T12:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+const DAY_KO = ['일', '월', '화', '수', '목', '금', '토'];
+function payText(o) { const cp = (Number(o.c1000) || 0) + (Number(o.c2000) || 0) > 0; return (o.pay === 'cash' ? '현금' : '계좌') + (cp ? '·쿠폰' : ''); }
+function lineText(l) { return l.vend ? `자판기 현금 ${won(l.amount)}` : `${l.temp ? l.temp + ' ' : ''}${l.name}${l.shots ? ' 샷+' + l.shots : ''}${l.tumb ? ' 텀블러' + l.tumb : ''} ${l.qty}${l.temp ? '잔' : '개'}`; }
+// opts: { date, pickDate, actions: { restore(o), del(o) } }
+async function openHistory(opts) {
+  opts = opts || {};
+  let date = opts.date || todayStr();
+  const el = document.createElement('div'); el.className = 'overlay'; el.style.zIndex = 650;
+  el.innerHTML = `<div class="dialog hist"><div class="hist-hd"></div><div class="hist-sum"></div><div class="hist-list"></div>
+    <div class="row-btn" style="justify-content:flex-end;margin-top:12px"><button class="btn pri" data-h="close">닫기</button></div></div>`;
+  $('#stage').appendChild(el);
+  let list = [];
+  const head = () => {
+    const d = new Date(date + 'T12:00:00'); const label = `${date.replace(/-/g, '.')} (${DAY_KO[d.getDay()]})${date === todayStr() ? ' · 오늘' : ''}`;
+    $('.hist-hd', el).innerHTML = opts.pickDate
+      ? `<div class="h2">주문 내역</div><div class="datebar"><button class="btn sec" data-h="prev">‹ 전날</button>
+          <input type="date" class="field" id="histDate" value="${date}" max="${todayStr()}"><button class="btn sec" data-h="next" ${date >= todayStr() ? 'disabled' : ''}>다음날 ›</button></div>
+          <div class="sub">${esc(label)}</div>`
+      : `<div class="h2">오늘 주문 내역 <small>${esc(label)} · 그날 모든 주문</small></div>`;
+    const inp = $('#histDate', el); if (inp) inp.addEventListener('change', () => { if (inp.value) { date = inp.value > todayStr() ? todayStr() : inp.value; load(); } });
+  };
+  const draw = () => {
+    const live = list.filter(o => o.make !== '삭제' && o.make !== '취소');
+    const sum = live.reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const cash = live.filter(o => o.pay === 'cash').reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const dels = list.length - live.length;
+    const cups = live.reduce((s, o) => s + o.lines.filter(l => !l.vend && l.temp).reduce((a, l) => a + l.qty, 0), 0);
+    $('.hist-sum', el).innerHTML = list.length ? `<span>주문 <b>${live.length}</b>건</span><span>음료 <b>${cups}</b>잔</span><span>합계 <b>${won(sum)}</b></span>
+      <span>현금 ${won(cash)}</span><span>계좌 ${won(sum - cash)}</span>${dels ? `<span class="del-c">삭제 ${dels}건</span>` : ''}` : '';
+    $('.hist-list', el).innerHTML = list.length ? list.map(o => {
+      const st = o.make === '삭제' || o.make === '취소' ? `<span class="st del">삭제</span>` : o.make === '완료' ? `<span class="st ok">완료</span>` : `<span class="st wait">대기</span>`;
+      const unpaid = (o.make !== '삭제' && o.make !== '취소' && o.payStatus !== '결제완료') ? '<span class="st unpaid">미결제</span>' : '';
+      const act = opts.actions && o.make !== '삭제' && o.make !== '취소'
+        ? `${o.make === '완료' ? `<button class="btn sec mini" data-h="restore" data-id="${esc(o.id)}">복구</button>` : ''}<button class="btn mini delb" data-h="del" data-id="${esc(o.id)}">삭제</button>` : '';
+      return `<div class="hr ${o.make === '삭제' || o.make === '취소' ? 'gone' : ''}"><b class="hno">${o.no}</b><span class="htm">${esc(String(o.time).slice(0, 5))}</span>
+        <div><div class="hname">${esc(o.name || (o.nameImg ? '(손글씨 이름)' : '(이름 없음)'))}</div><div class="hitems">${o.lines.map(l => esc(lineText(l))).join(' · ')}</div>
+        ${o.delReason ? `<div class="hdel">삭제 사유: ${esc(o.delReason)}</div>` : ''}</div>
+        <span class="hpay">${payText(o)}<br><b>${won(o.total)}</b></span><span class="hst">${st}${unpaid}</span><span class="hact">${act}</span></div>`;
+    }).join('') : '<div class="sub" style="padding:40px 0;text-align:center;font-size:18px">이 날은 주문이 없어요</div>';
+  };
+  const load = async () => {
+    head(); $('.hist-list', el).innerHTML = '<div class="sub" style="padding:40px 0;text-align:center">불러오는 중…</div>'; $('.hist-sum', el).innerHTML = '';
+    try {
+      if (date === todayStr()) { const r = await apiGet('orders'); list = (r.orders || []).concat(r.done || []).sort((a, b) => a.no - b.no); }
+      else { const r = await apiGet('history', { date }); list = r.orders || []; }
+      draw();
+    } catch (e) { $('.hist-list', el).innerHTML = `<div class="sub" style="padding:40px 0;text-align:center;color:#c62828">불러오지 못했어요 (${esc(e.message)}). 서버(Code.gs)를 새 버전으로 배포했는지 확인해 주세요.</div>`; }
+  };
+  el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-h]'); if (!b || b.disabled) return;
+    const h = b.dataset.h;
+    if (h === 'close') el.remove();
+    if (h === 'prev') { date = shiftDate(date, -1); load(); }
+    if (h === 'next') { date = shiftDate(date, 1); if (date > todayStr()) date = todayStr(); load(); }
+    const o = list.find(x => x.id === b.dataset.id);
+    if (h === 'restore' && o && opts.actions) { await opts.actions.restore(o); load(); }
+    if (h === 'del' && o && opts.actions) { opts.actions.del(o, load); }
+  });
+  load();
+}
