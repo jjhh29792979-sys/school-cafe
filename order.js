@@ -448,7 +448,7 @@ function init() {
   // 로고 5초 길게 누르기 → 설정
   z.addEventListener('pointerdown', e => {
     if (!e.target.closest('#logo')) return;
-    const tm = setTimeout(() => openSettings('<button class="btn sec" data-x="reload-menu">메뉴 다시 불러오기</button>'), 5000);
+    const tm = setTimeout(() => openSettings('<button class="btn sec" data-x="reload-menu">메뉴 다시 불러오기</button>'), 2000);
     const stop = () => { clearTimeout(tm); window.removeEventListener('pointerup', stop); window.removeEventListener('pointercancel', stop); };
     window.addEventListener('pointerup', stop); window.addEventListener('pointercancel', stop);
   });
