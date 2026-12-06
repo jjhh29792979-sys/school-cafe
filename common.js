@@ -1,6 +1,6 @@
 // 공통 기능: 저장, 설정, 서버 통신(데모 모드 포함), 화면 비율, 테마, 설정 창, 크게 보기
 // 화면 버전은 여기서 관리합니다 (config.js 는 건드리지 않아도 됨). 고칠 때 version.json 과 같이 올리세요.
-const APP_VERSION = '1.7.2';
+const APP_VERSION = '1.7.3';
 // 기본 테마: 'auto' = 날짜에 따라 자동으로 바뀜. 고정하려면 basic / xmas / ocean / spring / sunset / forest 중 하나
 const DEFAULT_THEME = 'auto';
 // 자동 테마 달력 (월-일, 위에서부터 먼저 맞는 것을 씀). 기간을 바꾸거나 줄을 더해도 됩니다.
@@ -209,10 +209,21 @@ function startVersionCheck(isIdle) {
 }
 
 // ───────── 길게 누르기 (설정 진입) ─────────
+// 길게 누르는 동안 깜빡이며 아래 막대가 차오르고, 다 차면 한 번 번쩍 → 설정 열기
+function lpHold(el, ms) {                 // 누르기 시작: 깜빡임 + 막대 채우기
+  el.style.setProperty('--lp', ms + 'ms');
+  el.classList.remove('lp-done'); el.classList.add('lp-hold');
+}
+function lpStop(el) { if (el) el.classList.remove('lp-hold'); }   // 중간에 손 뗌: 원래대로
+function lpDone(el) {                     // 다 눌렀음: 번쩍 한 번
+  el.classList.remove('lp-hold'); el.classList.add('lp-done');
+  setTimeout(() => el.classList.remove('lp-done'), 500);
+}
 function longPress(el, ms, fn) {
   let tm = null;
-  const start = e => { tm = setTimeout(() => { tm = null; fn(); }, ms); };
-  const stop = () => { if (tm) clearTimeout(tm); tm = null; };
+  el.classList.add('lp');
+  const start = e => { lpHold(el, ms); tm = setTimeout(() => { tm = null; lpDone(el); fn(); }, ms); };
+  const stop = () => { if (tm) clearTimeout(tm); tm = null; lpStop(el); };
   el.addEventListener('pointerdown', start);
   ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => el.addEventListener(t, stop));
 }

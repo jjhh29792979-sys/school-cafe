@@ -175,7 +175,7 @@ function markDone(o) {
   const tm = setTimeout(async () => {
     try { await apiPost('status', { id: o.id, field: 'make', value: 'done' }); PENDING_DONE.delete(o.id); poll(); }
     catch (e) { PENDING_DONE.delete(o.id); render(); toast('저장하지 못했어요. 다시 눌러 주세요'); }
-  }, );
+  }, 5000);
   PENDING_DONE.set(o.id, tm); render();
   toast(`${o.no}번 제작 완료 <button class="btn" style="height:40px;font-size:16px;background:#ffd84d;color:#151217" id="undoBtn">되돌리기</button>`, 5000);
   const b = $('#undoBtn'); if (b) b.onclick = () => { clearTimeout(PENDING_DONE.get(o.id)); PENDING_DONE.delete(o.id); render(); $('#toast').classList.remove('show'); };

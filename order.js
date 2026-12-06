@@ -47,7 +47,7 @@ function render() {
 }
 
 function sideBar() {
-  return `<div class="side"><div class="logo" id="logo">CAFE<small>학교 카페 주문</small></div>
+  return `<div class="side"><div class="logo lp" id="logo">CAFE<small>학교 카페 주문</small></div>
     <div class="tabs">${cats().map(c => `<button class="tab ${c === S.cat ? 'on' : ''}" data-a="cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
     <button class="zoombtn" data-a="zoom">🔍 크게 보기</button></div>`;
 }
@@ -445,11 +445,13 @@ function init() {
   });
   $('#zoombar').addEventListener('click', e => { const b = e.target.closest('[data-zoomv]'); if (!b) return; const v = Number(b.dataset.zoomv); if (v <= 1) Zoom.reset(); else Zoom.set(v); });
   $('#stage').addEventListener('pointerdown', () => { LAST_TOUCH = Date.now(); }, true);
-  // 로고 5초 길게 누르기 → 설정
+  // 로고 2초 길게 누르기 → 설정
   z.addEventListener('pointerdown', e => {
-    if (!e.target.closest('#logo')) return;
-    const tm = setTimeout(() => openSettings('<button class="btn sec" data-x="reload-menu">메뉴 다시 불러오기</button>'), 2000);
-    const stop = () => { clearTimeout(tm); window.removeEventListener('pointerup', stop); window.removeEventListener('pointercancel', stop); };
+    const logo = e.target.closest('#logo');
+    if (!logo) return;
+    lpHold(logo, 2000);                   // 누르는 동안 깜빡임
+    const tm = setTimeout(() => { lpDone(logo); openSettings('<button class="btn sec" data-x="reload-menu">메뉴 다시 불러오기</button>'); }, 2000);
+    const stop = () => { clearTimeout(tm); lpStop(logo); window.removeEventListener('pointerup', stop); window.removeEventListener('pointercancel', stop); };
     window.addEventListener('pointerup', stop); window.addEventListener('pointercancel', stop);
   });
   window.onSettingsButton = async (x) => { if (x === 'reload-menu') { await loadMenu(); toast('메뉴를 다시 불러왔어요'); } };
