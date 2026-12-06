@@ -5,7 +5,7 @@ const TEMP_TXT = { HOT: '핫', ICE: '아이스', '': '' };
 
 const S = {};
 function resetState() {
-  Object.assign(S, { screen: 'menu', cat: cats()[0], lines: [], c: {}, name: '', nameImg: '', hand: false,
+  Object.assign(S, { screen: 'menu', cat: cats()[0], lines: [], c: {}, name: '', nameImg: '', hand: false, pickup: '', pick: null,
     pay: null, opt: null, vendAmt: 0, done: null, confirmHome: false });
 }
 function cats() { const o = []; MENU.forEach(m => { if (!o.includes(m.cat)) o.push(m.cat); }); return o; }
@@ -38,6 +38,7 @@ function render() {
   else if (S.screen === 'vend') h = vendScr();
   else if (S.screen === 'done') h = doneScr();
   if (S.opt) h += optModal();
+  if (S.pick) h += pickModal();
   if (S.confirmHome) h += `<div class="overlay"><div class="dialog" style="width:520px"><div class="h2">처음으로 돌아갈까요?</div>
     <div class="sub" style="margin:12px 0 24px;font-size:18px">담은 메뉴와 입력한 내용이 모두 지워져요.</div>
     <div class="row-btn"><button class="btn sec" style="flex:1" data-a="home-no">계속 주문</button><button class="btn pri" style="flex:1" data-a="home-yes">처음으로</button></div></div></div>`;
@@ -122,7 +123,10 @@ function nameScr() {
     : `<div style="display:flex;gap:16px;margin-top:18px"><input id="nameBox" maxlength="20" autocomplete="off" value="${esc(S.name)}" placeholder="여기를 눌러 입력">
         <button class="handbtn" data-a="hand-on"><span style="font-size:22px">✎</span>손글씨로 쓰기</button></div>
         <div class="sub" style="margin-top:14px">입력칸을 누르면 키보드가 올라와요</div>`;
-  return `<div class="scr">${flow('name')}<div class="body"><div class="panel col" style="flex:1">${top}${body}
+  const resv = S.pickup
+    ? `<div class="resv on"><span>⏰ <b>${esc(S.pickup)}</b>에 받으러 올게요</span><button class="btn sec" style="height:48px;font-size:16px" data-a="pick-open">시간 바꾸기</button><button class="btn sec" style="height:48px;font-size:16px" data-a="pick-clear">예약 취소</button></div>`
+    : `<button class="resv" data-a="pick-open"><span style="font-size:24px">⏰</span><span><b>음료 수령 예약</b><small>지금 주문하고 나중에 받으러 올 때 눌러요</small></span></button>`;
+  return `<div class="scr">${flow('name')}<div class="body"><div class="panel col" style="flex:1">${top}${body}${resv}
     <div class="row-btn" style="margin-top:auto">${S.hand ? '<button class="btn sec" style="width:240px;font-size:18px" data-a="hand-off">⌨ 키보드로 입력</button>' : ''}
       <span style="flex:1"></span><button class="btn sec" style="width:180px" data-a="go" data-v="${hasDrinks() ? 'discount' : 'menu'}">이전</button>
       <button class="btn pri" style="width:300px" data-a="name-next">다음</button></div></div></div></div>`;
@@ -171,7 +175,7 @@ function confirmScr() {
   return `<div class="scr">${flow('confirm')}<div class="body">
     <div class="panel col" style="flex:1"><div class="h1">주문 내용을 확인해 주세요</div><div class="sub">맞으면 '주문하기'를 눌러 주세요</div>
       <div style="flex:1;overflow:auto;margin-top:10px"><table class="ct"><tr><th>온도</th><th>메뉴</th><th>텀블러</th><th>수량</th><th style="text-align:right">금액</th></tr>${rows}</table></div>
-      <div style="display:flex;gap:30px;margin-top:16px;font-size:18px;align-items:center"><div>주문자 ${nameView()}</div><div>결제 <b style="font-size:22px" class="P">${S.pay === 'cash' ? '현금' : '계좌이체'}</b></div></div></div>
+      <div style="display:flex;gap:30px;margin-top:16px;font-size:18px;align-items:center"><div>주문자 ${nameView()}</div><div>결제 <b style="font-size:22px" class="P">${S.pay === 'cash' ? '현금' : '계좌이체'}</b></div>${S.pickup ? `<div>수령 예약 <b style="font-size:22px;color:#b26a00">⏰ ${esc(S.pickup)}</b></div>` : ''}</div></div>
     <div class="col" style="width:400px"><div class="panel">${sumHtml(t, true)}</div>
       <button class="btn pri big" style="margin-top:auto;height:90px" data-a="order">주문하기</button>
       <button class="btn sec" style="margin-top:12px" data-a="go" data-v="${hasVend() ? 'name' : 'pay'}">이전으로</button></div></div></div>`;
@@ -211,12 +215,36 @@ function doneScr() {
   if (d.coupons) notes.push('쿠폰도 함께 보여 주세요');
   if (d.vend) notes.push(`직원에게 현금 ${won(d.vend)}을 받아 가세요`);
   const who = d.name ? `<b>${esc(d.name)}</b>님을` : '성함으로';
+  if (d.pickup) notes.unshift(`⏰ ${esc(d.pickup)}에 받으러 오세요`);
   return `<div class="scr done-scr">
     <div style="font-size:30px;font-weight:700;color:#e3d2f7">${d.no ? '주문이 접수됐어요' : d.failed ? '주문을 보내는 중이에요' : '주문을 보내고 있어요…'}</div>
     <div style="font-size:26px;margin-top:26px">주문번호</div><div class="num">${d.no || '…'}</div>
-    <div style="font-size:26px;margin-top:16px">${d.failed && !d.no ? '인터넷이 잠시 끊겼어요. 자동으로 다시 보내요.<br>직원에게 성함을 말씀해 주세요.' : `음료가 나오면 ${who} 불러 드릴게요`}</div>
+    <div style="font-size:26px;margin-top:16px">${d.failed && !d.no ? '인터넷이 잠시 끊겼어요. 자동으로 다시 보내요.<br>직원에게 성함을 말씀해 주세요.' : `${d.pickup ? `<b>${esc(d.pickup)}</b>에 맞춰 음료를 준비해 둘게요` : `음료가 나오면 ${who} 불러 드릴게요`}`}</div>
     ${notes.length ? `<div style="margin-top:30px;background:rgba(255,255,255,.14);padding:14px 26px;border-radius:16px;font-size:21px">${notes.join(' · ')}</div>` : ''}
     <button style="position:absolute;bottom:28px;font-size:18px;color:#d8c4f0" data-a="home-yes"><span id="cd"></span> · <u>지금 처음으로</u></button></div>`;
+}
+
+// ───────── 음료 수령 예약 시간 고르기 ─────────
+const pad2 = n => String(n).padStart(2, '0');
+const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+const hm = m => pad2(Math.floor(m / 60)) + ':' + pad2(m % 60);
+const toMin = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + b; };
+function openPick() {
+  const base = S.pickup ? toMin(S.pickup) : Math.ceil((nowMin() + 30) / 5) * 5;
+  S.pick = { m: Math.min(base, 23 * 60 + 55) };
+}
+function pickModal() {
+  const m = S.pick.m, past = m <= nowMin();
+  const quick = [['+30분', nowMin() + 30], ['+1시간', nowMin() + 60], ['점심 12:30', 750], ['하교 후 14:30', 870]];
+  return `<div class="overlay"><div class="modal" style="width:680px">
+    <div class="h1">몇 시에 받으러 오실 건가요?</div><div class="sub">예약 시간 10분 전부터 음료를 준비해요</div>
+    <div class="pickbig ${past ? 'bad' : ''}">${hm(m)}</div>
+    <div style="display:flex;gap:30px;justify-content:center">
+      <div style="text-align:center"><div class="sub" style="margin-bottom:6px">시</div>${stepper('pick-h', 0, pad2(Math.floor(m / 60)))}</div>
+      <div style="text-align:center"><div class="sub" style="margin-bottom:6px">분 (5분 단위)</div>${stepper('pick-m', 0, pad2(m % 60))}</div></div>
+    <div class="row-btn" style="margin-top:18px;flex-wrap:wrap">${quick.map(([t, v]) => `<button class="btn sec" style="flex:1;font-size:17px" data-a="pick-set" data-v="${Math.ceil(v / 5) * 5}">${t}</button>`).join('')}</div>
+    <div style="height:28px;margin-top:10px;color:#e0533d;font-weight:800;text-align:center">${past ? '지금보다 뒤의 시간을 골라 주세요' : ''}</div>
+    <div class="row-btn"><button class="btn sec" style="width:200px" data-a="pick-cancel">취소</button><button class="btn pri" style="flex:1" data-a="pick-ok" ${past ? 'disabled' : ''}>${hm(m)}에 받으러 올게요</button></div></div></div>`;
 }
 
 // ───────── 옵션 창 ─────────
@@ -288,6 +316,13 @@ function onAction(a, v, d, el) {
     case 'home-no': S.confirmHome = false; break;
     case 'home-yes': goHome(); return;
     case 'hand-on': S.hand = true; break;
+    case 'pick-open': if (S.hand) S.nameImg = exportHand() || S.nameImg; openPick(); break;
+    case 'pick-clear': if (S.hand) S.nameImg = exportHand() || S.nameImg; S.pickup = ''; break;
+    case 'pick-h': S.pick.m = Math.max(0, Math.min(23 * 60 + 55, S.pick.m + T * 60)); break;
+    case 'pick-m': S.pick.m = Math.max(0, Math.min(23 * 60 + 55, S.pick.m + T * 5)); break;
+    case 'pick-set': S.pick.m = Math.min(23 * 60 + 55, Number(v)); break;
+    case 'pick-cancel': S.pick = null; break;
+    case 'pick-ok': if (S.pick.m > nowMin()) S.pickup = hm(S.pick.m); S.pick = null; break;
     case 'hand-off': S.nameImg = ''; S.hand = false; break;
     case 'hand-clear': { const cv = $('#handCv'); cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); HAND_DRAWN = false; S.nameImg = ''; return; }
     case 'name-next': {
@@ -326,7 +361,7 @@ function goHome() { resetState(); Zoom.reset(); closeIdle(); render(); }
 function payload() {
   const t = totals();
   return {
-    clientId: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+    clientId: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), pickup: S.pickup || '',
     name: S.name.trim(), nameImg: S.name.trim() ? '' : S.nameImg, pay: S.pay,
     sub: t.sub, td: t.td, c1000: S.c[1000] || 0, c2000: S.c[2000] || 0, cd: t.cd, total: t.total, version: APP_VERSION,
     lines: S.lines.map(l => ({ id: l.id, name: l.name, temp: l.temp, shots: l.shots, qty: l.qty, tumb: l.tumbOk ? Math.min(l.tumb, l.qty) : 0,
@@ -335,7 +370,7 @@ function payload() {
 }
 async function submit() {
   const p = payload(); const t = totals();
-  S.done = { clientId: p.clientId, no: null, failed: false, pay: p.pay, coupons: p.c1000 + p.c2000, vend: t.vend, name: p.name, at: Date.now() };
+  S.done = { clientId: p.clientId, no: null, failed: false, pay: p.pay, coupons: p.c1000 + p.c2000, vend: t.vend, name: p.name, pickup: p.pickup, at: Date.now() };
   S.screen = 'done'; Zoom.reset(); render();
   try {
     const r = await apiPost('order', p);

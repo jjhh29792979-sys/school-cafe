@@ -1,6 +1,6 @@
 // 공통 기능: 저장, 설정, 서버 통신(데모 모드 포함), 화면 비율, 테마, 설정 창, 크게 보기
 // 화면 버전은 여기서 관리합니다 (config.js 는 건드리지 않아도 됨). 고칠 때 version.json 과 같이 올리세요.
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.7.1';
 // 기본 테마: 'auto' = 날짜에 따라 자동으로 바뀜. 고정하려면 basic / xmas / ocean / spring / sunset / forest 중 하나
 const DEFAULT_THEME = 'auto';
 // 자동 테마 달력 (월-일, 위에서부터 먼저 맞는 것을 씀). 기간을 바꾸거나 줄을 더해도 됩니다.
@@ -70,7 +70,7 @@ const timeStr = () => new Date().toTimeString().slice(0, 8);
 function settings() {
   const saved = LS.get('settings', {}) || {};
   const s = Object.assign({
-    theme: DEFAULT_THEME, ratio: '16:10', customW: 2360, customH: 1640, role: 'order', zoom: 2,
+    theme: DEFAULT_THEME, alarm: 'tick', laterAt: '14:20', resPos: 'beforeLast', ratio: '16:10', customW: 2360, customH: 1640, role: 'order', zoom: 2,
     apiUrl: CONFIG.API_URL, qrUrl: CONFIG.QR_IMAGE, sound: true, poll: 4,
   }, saved);
   // 설정 화면에서 직접 고른 적이 없으면 기본 테마를 따름
@@ -139,15 +139,17 @@ const Demo = {
       const no = (db.cnt[t] || 0) + 1; db.cnt[t] = no;
       const o = { id: t.replace(/-/g, '') + '-' + no, date: t, no, time: timeStr(), name: d.name, nameImg: d.nameImg,
         pay: d.pay, sub: d.sub, td: d.td, c1000: d.c1000, c2000: d.c2000, cd: d.cd, total: d.total,
-        payStatus: d.pay === 'cash' ? '미결제' : '입금대기', make: '대기', clientId: d.clientId,
+        payStatus: d.pay === 'cash' ? '미결제' : '입금대기', make: '대기', clientId: d.clientId, pickup: d.pickup || '',
         lines: d.lines.map(l => Object.assign({}, l, { vend: l.id === 'VEND' })) };
       db.orders.push(o); db.orders = db.orders.slice(-500); this.save(db);
       return { ok: true, id: o.id, no };
     }
+    if (action === 'mail') return { ok: true, demo: true };
     if (action === 'status') {
       const o = db.orders.find(x => x.id === d.id); if (!o) throw new Error('not found');
       if (d.field === 'pay') o.payStatus = d.value === 'paid' ? '결제완료' : (o.pay === 'cash' ? '미결제' : '입금대기');
       if (d.field === 'make') o.make = d.value === 'done' ? '완료' : d.value === 'cancel' ? '취소' : '대기';
+      if (d.field === 'later') o.payStatus = d.value === 'on' ? '하교후결제' : (o.pay === 'cash' ? '미결제' : '입금대기');
       if (d.field === 'delete') { if (String(d.pin) !== String(CONFIG.DELETE_PIN || '0814')) throw new Error('pin'); o.make = '삭제'; o.delReason = d.value; }
       this.save(db); return { ok: true };
     }
@@ -250,6 +252,10 @@ function settingsForm(extraButtons) {
     <div class="srow"><div><b>기기 역할</b><small>이 태블릿의 용도</small></div>${seg('role', [['order', '주문 패드'], ['kitchen', '주문 확인 패드']], s.role)}</div>
     <div class="srow"><div><b>크게 보기 배율</b><small>손님이 '크게 보기'를 누르면</small></div>${seg('zoom', [['1.5', '1.5배'], ['2', '2배']], s.zoom)}</div>
     <div class="srow"><div><b>새 주문 알림음</b><small>주문 확인 패드</small></div>${seg('sound', [['1', '켜기'], ['0', '끄기']], s.sound ? '1' : '0')}</div>
+    <div class="srow"><div><b>예약·하교 후 결제 알림 소리</b><small>주문 확인 패드 · 태블릿 볼륨을 크게 해 두세요</small></div>
+      <div style="display:flex;gap:8px;align-items:center">${seg('alarm', [['tick', '째깍째깍'], ['cuckoo', '뻐꾸기']], s.alarm)}<button class="btn sec" style="height:46px;font-size:15px" data-x="testsound">소리 시험</button></div></div>
+    <div class="srow"><div><b>하교 후 결제 알림 시각</b><small>매일 이 시각에 하교 후 결제 주문을 알려요</small></div><input class="field sm" id="laterAt" type="time" value="${esc(s.laterAt)}" style="width:150px"></div>
+    <div class="srow"><div><b>예약 주문 10분 전 위치</b><small>평소엔 맨 끝(8번 칸), 10분 전이 되면 이 자리로</small></div>${seg('resPos', [['beforeLast', '마지막 주문 앞'], ['front', '맨 앞']], s.resPos)}</div>
     <div class="srow"><div><b>주문 확인 주기</b><small>초 (3~10 권장)</small></div><input class="field sm" id="poll" type="number" value="${esc(s.poll)}"></div>
     <div class="srow"><div><b>계좌 QR 이미지 주소</b><small>기본 qr.png (GitHub에 올린 파일)</small></div><input class="field" id="qr" value="${esc(s.qrUrl)}"></div>
     <div class="srow"><div><b>서버 주소 (Apps Script)</b><small>비우면 데모 모드</small></div><input class="field" id="api" value="${esc(s.apiUrl)}"></div>
@@ -259,10 +265,11 @@ function settingsForm(extraButtons) {
   $('#stage').appendChild(wrap);
   const before = settings().theme;
   wrap.addEventListener('change', e => { if (e.target.name === 'theme') { const t = Object.assign({}, LS.get('settings', {}) || {}); const keep = { theme: t.theme, themeSet: t.themeSet }; t.theme = e.target.value; t.themeSet = true; saveSettings(t); applyTheme(); t.theme = keep.theme; t.themeSet = keep.themeSet; saveSettings(t); } });
+  const v2 = n => ($(`input[name=${n}]:checked`, wrap) || {}).value;
   const read = () => {
     const v = n => ($(`input[name=${n}]:checked`, wrap) || {}).value;
     return Object.assign(settings(), {
-      theme: v('theme') || DEFAULT_THEME, themeSet: true, ratio: v('ratio'), role: v('role'), zoom: Number(v('zoom')), sound: v('sound') === '1',
+      theme: v('theme') || DEFAULT_THEME, themeSet: true, alarm: v('alarm') || 'tick', resPos: v('resPos') || 'beforeLast', laterAt: ($('#laterAt', wrap).value || '14:20'), ratio: v('ratio'), role: v('role'), zoom: Number(v('zoom')), sound: v('sound') === '1',
       customW: Number($('#cw', wrap).value) || 2360, customH: Number($('#ch', wrap).value) || 1640,
       poll: Math.max(2, Number($('#poll', wrap).value) || 4), qrUrl: $('#qr', wrap).value.trim(), apiUrl: $('#api', wrap).value.trim(),
     });
@@ -270,6 +277,7 @@ function settingsForm(extraButtons) {
   wrap.addEventListener('click', async e => {
     const x = e.target.closest('[data-x]'); if (!x) return;
     if (x.dataset.x === 'close') { wrap.remove(); applyTheme(); }
+    if (x.dataset.x === 'testsound') { playAlarm(v2('alarm') || 'tick'); return; }
     if (x.dataset.x === 'history') { wrap.remove(); applyTheme(); openHistory({ pickDate: true, date: shiftDate(todayStr(), -1) }); return; }
     if (x.dataset.x === 'save') {
       const ns = read(); const roleChanged = ns.role !== settings().role; saveSettings(ns);
@@ -371,6 +379,7 @@ async function openHistory(opts) {
           <input type="date" class="field" id="histDate" value="${date}" max="${todayStr()}"><button class="btn sec" data-h="next" ${date >= todayStr() ? 'disabled' : ''}>다음날 ›</button></div>
           <div class="sub">${esc(label)}</div>`
       : `<div class="h2">오늘 주문 내역 <small>${esc(label)} · 그날 모든 주문</small></div>`;
+    $('.hist-hd', el).insertAdjacentHTML('afterbegin', `<span style="float:right;display:flex;gap:8px"><button class="btn sec" style="height:52px;font-size:17px" data-h="mail">📧 메일로 보내기</button><button class="btn pri" style="height:52px;font-size:17px" data-h="report">📄 결제 내역서 (PDF)</button></span>`);
     const inp = $('#histDate', el); if (inp) inp.addEventListener('change', () => { if (inp.value) { date = inp.value > todayStr() ? todayStr() : inp.value; load(); } });
   };
   const draw = () => {
@@ -383,13 +392,14 @@ async function openHistory(opts) {
       <span>현금 ${won(cash)}</span><span>계좌 ${won(sum - cash)}</span>${dels ? `<span class="del-c">삭제 ${dels}건</span>` : ''}` : '';
     $('.hist-list', el).innerHTML = list.length ? list.map(o => {
       const st = o.make === '삭제' || o.make === '취소' ? `<span class="st del">삭제</span>` : o.make === '완료' ? `<span class="st ok">완료</span>` : `<span class="st wait">대기</span>`;
-      const unpaid = (o.make !== '삭제' && o.make !== '취소' && o.payStatus !== '결제완료') ? '<span class="st unpaid">미결제</span>' : '';
+      const unpaid = (o.make !== '삭제' && o.make !== '취소' && o.payStatus !== '결제완료') ? `<span class="st unpaid">${o.payStatus === '하교후결제' ? '🎒 하교 후 결제' : '미결제'}</span>` : '';
+      const resv = o.pickup ? `<span class="st res">⏰ ${esc(o.pickup)} 수령</span>` : '';
       const act = opts.actions && o.make !== '삭제' && o.make !== '취소'
         ? `${o.make === '완료' ? `<button class="btn sec mini" data-h="restore" data-id="${esc(o.id)}">복구</button>` : ''}<button class="btn mini delb" data-h="del" data-id="${esc(o.id)}">삭제</button>` : '';
       return `<div class="hr ${o.make === '삭제' || o.make === '취소' ? 'gone' : ''}"><b class="hno">${o.no}</b><span class="htm">${esc(String(o.time).slice(0, 5))}</span>
         <div><div class="hname">${esc(o.name || (o.nameImg ? '(손글씨 이름)' : '(이름 없음)'))}</div><div class="hitems">${o.lines.map(l => esc(lineText(l))).join(' · ')}</div>
         ${o.delReason ? `<div class="hdel">삭제 사유: ${esc(o.delReason)}</div>` : ''}</div>
-        <span class="hpay">${payText(o)}<br><b>${won(o.total)}</b></span><span class="hst">${st}${unpaid}</span><span class="hact">${act}</span></div>`;
+        <span class="hpay">${payText(o)}<br><b>${won(o.total)}</b></span><span class="hst">${st}${resv}${unpaid}</span><span class="hact">${act}</span></div>`;
     }).join('') : '<div class="sub" style="padding:40px 0;text-align:center;font-size:18px">이 날은 주문이 없어요</div>';
   };
   const load = async () => {
@@ -404,6 +414,13 @@ async function openHistory(opts) {
     const b = e.target.closest('[data-h]'); if (!b || b.disabled) return;
     const h = b.dataset.h;
     if (h === 'close') el.remove();
+    if (h === 'report') { openReport(date); return; }
+    if (h === 'mail') {
+      b.disabled = true; toast('메일을 보내는 중…', 6000);
+      try { const r = await apiPost('mail', { date }); toast(r.demo ? '데모 모드라 실제로 보내지 않았어요' : `보냈어요 ✓ (${(r.to || []).map(esc).join(', ')})`, 5000); }
+      catch (err) { toast('보내지 못했어요: ' + esc(err.message) + ' — Code.gs 를 새 버전으로 배포했는지 확인해 주세요', 6000); }
+      b.disabled = false; return;
+    }
     if (h === 'prev') { date = shiftDate(date, -1); load(); }
     if (h === 'next') { date = shiftDate(date, 1); if (date > todayStr()) date = todayStr(); load(); }
     const o = list.find(x => x.id === b.dataset.id);
@@ -411,4 +428,125 @@ async function openHistory(opts) {
     if (h === 'del' && o && opts.actions) { opts.actions.del(o, load); }
   });
   load();
+}
+
+// ───────── 알림 소리 (째깍째깍 / 뻐꾸기) — 크게 ─────────
+function audioOut() {
+  AUDIO = AUDIO || new (window.AudioContext || window.webkitAudioContext)();
+  if (AUDIO.state === 'suspended') AUDIO.resume();
+  if (!AUDIO._out) {
+    const comp = AUDIO.createDynamicsCompressor(); comp.threshold.value = -12; comp.knee.value = 6; comp.ratio.value = 6;
+    const master = AUDIO.createGain(); master.gain.value = 1.6;
+    master.connect(comp); comp.connect(AUDIO.destination); AUDIO._out = master;
+  }
+  return AUDIO._out;
+}
+function playTick(t0) {
+  const out = audioOut(); const sr = AUDIO.sampleRate;
+  const noise = AUDIO.createBuffer(1, Math.floor(sr * 0.05), sr); const ch = noise.getChannelData(0);
+  for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / ch.length, 3);
+  for (let i = 0; i < 16; i++) {                      // 째깍째깍 8초 (0.5초 간격, 째/깍 높낮이 번갈아)
+    const t = t0 + i * 0.5, hi = i % 2 === 0;
+    const src = AUDIO.createBufferSource(); src.buffer = noise;
+    const bp = AUDIO.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = hi ? 3200 : 2000; bp.Q.value = 2.5;
+    const g = AUDIO.createGain(); g.gain.setValueAtTime(1.0, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    src.connect(bp); bp.connect(g); g.connect(out); src.start(t);
+    const o = AUDIO.createOscillator(); o.type = 'square'; o.frequency.value = hi ? 1500 : 1000;
+    const og = AUDIO.createGain(); og.gain.setValueAtTime(0.35, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.025);
+    o.connect(og); og.connect(out); o.start(t); o.stop(t + 0.03);
+  }
+  return 8;
+}
+function playCuckoo(t0) {
+  const out = audioOut();
+  const note = (f, t, d) => {
+    [['triangle', 1, 0.9], ['sine', 2, 0.25]].forEach(([type, mul, vol]) => {
+      const o = AUDIO.createOscillator(); o.type = type; o.frequency.value = f * mul;
+      const g = AUDIO.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.03);
+      g.gain.setValueAtTime(vol, t + d - 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(g); g.connect(out); o.start(t); o.stop(t + d + 0.02);
+    });
+  };
+  for (let i = 0; i < 4; i++) { const t = t0 + i * 1.4; note(784, t, 0.32); note(622, t + 0.42, 0.55); }   // 뻐-꾹 ×4
+  return 5.6;
+}
+function playAlarm(kind) {
+  try { const t0 = audioOut().context.currentTime + 0.05; return (kind === 'cuckoo' ? playCuckoo : playTick)(t0); } catch (e) { return 0; }
+}
+
+// ───────── 하루 결제 내역서 (PDF로 저장) ─────────
+function reportHtml(date, orders) {
+  const d = new Date(date + 'T12:00:00');
+  const title = `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${DAY_KO[d.getDay()]})`;
+  const gone = o => o.make === '삭제' || o.make === '취소';
+  const vendAmt = o => o.lines.filter(l => l.vend).reduce((s, l) => s + (Number(l.amount) || 0), 0);
+  const live = orders.filter(o => !gone(o));
+  const sales = o => (Number(o.total) || 0) - vendAmt(o);          // 자판기 현금 교환은 매출에서 뺌
+  const sum = (arr, f) => arr.reduce((s, o) => s + f(o), 0);
+  const cashO = live.filter(o => o.pay === 'cash'), trO = live.filter(o => o.pay !== 'cash');
+  const tot = sum(live, sales), cash = sum(cashO, sales), tr = sum(trO, sales);
+  const c1 = sum(live, o => Number(o.c1000) || 0), c2 = sum(live, o => Number(o.c2000) || 0);
+  const tumbN = sum(live, o => o.lines.reduce((a, l) => a + (Number(l.tumb) || 0), 0)), tumbW = sum(live, o => Number(o.td) || 0);
+  const cups = sum(live, o => o.lines.filter(l => !l.vend && l.temp).reduce((a, l) => a + (Number(l.qty) || 0), 0));
+  const eggs = sum(live, o => o.lines.filter(l => !l.vend && !l.temp).reduce((a, l) => a + (Number(l.qty) || 0), 0));
+  const vend = live.filter(o => vendAmt(o) > 0), vendW = sum(vend, vendAmt);
+  const unpaid = live.filter(o => o.payStatus !== '결제완료'), unpaidW = sum(unpaid, sales);
+  const laterU = unpaid.filter(o => o.payStatus === '하교후결제');
+  const nameCell = o => o.name ? esc(o.name) : (o.nameImg && o.nameImg !== 'hand' ? `<img class="hand" src="${o.nameImg}">` : (o.nameImg ? '(손글씨)' : '(이름 없음)'));
+  const lineTxt = l => l.vend ? `자판기 계좌이체 (현금 ${won(l.amount)} 교환)` :
+    `${l.temp ? `<b class="${l.temp === '핫' ? 'hot' : 'ice'}">${esc(l.temp)}</b> ` : ''}${esc(l.name)}${l.shots ? ` <span class="tg">샷+${l.shots}</span>` : ''}${l.tumb ? ` <span class="tg">텀블러${l.tumb}</span>` : ''} × ${l.qty}${l.temp ? '잔' : '개'} <span class="mut">${won(l.amount)}</span>`;
+  const discTxt = o => [Number(o.td) ? `텀블러 −${won(o.td)}` : '', Number(o.c1000) ? `쿠폰 1천×${o.c1000}` : '', Number(o.c2000) ? `쿠폰 2천×${o.c2000}` : ''].filter(Boolean).join('<br>') || '<span class="mut">—</span>';
+  const statusTxt = o => gone(o) ? `<b class="del">삭제</b>${o.delReason ? `<br><span class="mut">${esc(o.delReason)}</span>` : ''}` :
+    `${o.make === '완료' ? '제작 완료' : '대기'}<br>${o.payStatus === '결제완료' ? '결제 완료' : o.payStatus === '하교후결제' ? '<b class="warn">하교 후 결제</b>' : '<b class="warn">미결제</b>'}`;
+  const rows = orders.map(o => `<tr class="${gone(o) ? 'gone' : ''}"><td class="c"><b>${o.no}</b><br><span class="mut">${esc(String(o.time).slice(0, 5))}</span>${o.pickup ? `<br><span class="tg y">예약 ${esc(o.pickup)}</span>` : ''}</td>
+    <td>${nameCell(o)}</td><td>${o.lines.map(lineTxt).join('<br>')}</td><td>${discTxt(o)}</td>
+    <td class="c">${o.pay === 'cash' ? '현금' : '계좌이체'}</td>
+    <td class="r">${(Number(o.td) || Number(o.cd)) ? `<span class="mut"><s>${won(o.sub)}</s></span><br>` : ''}<b>${won(o.total)}</b></td><td class="c">${statusTxt(o)}</td></tr>`).join('');
+  return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>결제 내역서 ${date}</title><style>
+@page{size:A4;margin:12mm}
+*{box-sizing:border-box}body{font-family:'Noto Sans KR','Noto Sans CJK KR','Malgun Gothic','Apple SD Gothic Neo',sans-serif;color:#1d1530;font-size:9.6pt;margin:0}
+h1{font-size:18pt;margin:0}.hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #1d1530;padding-bottom:6px;margin-bottom:8px}
+.hd .d{font-size:13pt;font-weight:800}.mut{color:#7a6f8a}.small{font-size:8.5pt}
+table{width:100%;border-collapse:collapse}th,td{border:1px solid #cfc6db;padding:4px 5px;vertical-align:top;line-height:1.45}
+th{background:#efe9f6;font-size:9pt}thead{display:table-header-group}tr{page-break-inside:avoid}
+.c{text-align:center}.r{text-align:right;white-space:nowrap}.hand{height:26px;max-width:120px}
+.hot{color:#c0392b}.ice{color:#1f6fc7}.tg{font-size:8pt;background:#f1ecf7;border-radius:3px;padding:0 3px;white-space:nowrap}.tg.y{background:#fff1c2}
+.del{color:#c62828}.warn{color:#b26a00}tr.gone td{background:#f6f6f6;color:#888}tr.gone .hand{opacity:.5}
+.sum{margin-top:12px;border:2px solid #1d1530;border-radius:8px;padding:10px 14px;page-break-inside:avoid}
+.sum h2{font-size:12.5pt;margin:0 0 6px}.sum table td{border:0;border-bottom:1px solid #e6e0ee;padding:4px 6px}
+.sum .big td{font-size:12pt;font-weight:900}.sum .ind td:first-child{padding-left:20px}
+.pbtn{position:fixed;right:14px;top:14px;font-size:15px;padding:10px 16px;border-radius:10px;border:0;background:#5b2a86;color:#fff;font-weight:800}
+@media print{.pbtn{display:none}}
+</style></head><body>
+<button class="pbtn" onclick="window.print()">PDF로 저장 / 인쇄</button>
+<div class="hd"><div><h1>학교 카페 결제 내역서</h1><div class="small mut">주문 ${live.length}건${orders.length - live.length ? ` · 삭제 ${orders.length - live.length}건(합계 제외)` : ''} · 음료 ${cups}잔${eggs ? ` · 구운 계란 ${eggs}개` : ''}</div></div><div class="d">${title}</div></div>
+${orders.length ? `<table><thead><tr><th style="width:9%">번호<br>시각</th><th style="width:13%">주문자</th><th>주문 내역</th><th style="width:13%">할인</th><th style="width:9%">결제</th><th style="width:11%">금액</th><th style="width:11%">상태</th></tr></thead><tbody>${rows}</tbody></table>` : '<p style="padding:30px;text-align:center" class="mut">이 날은 주문이 없어요</p>'}
+<div class="sum"><h2>${title} 합계</h2><table>
+<tr class="big"><td>총 결제 금액</td><td class="r">${won(tot)}</td></tr>
+<tr class="ind"><td>현금 (${cashO.length}건)</td><td class="r">${won(cash)}</td></tr>
+<tr class="ind"><td>계좌이체 (${trO.length}건)</td><td class="r">${won(tr)}</td></tr>
+${unpaid.length ? `<tr class="ind"><td class="warn">그중 아직 결제 확인 안 됨 (${unpaid.length}건${laterU.length ? `, 하교 후 결제 ${laterU.length}건` : ''})</td><td class="r warn">${won(unpaidW)}</td></tr>` : ''}
+<tr class="big"><td>총 할인 금액 (쿠폰 · 텀블러 제외)</td><td class="r">${won(c1 * 1000 + c2 * 2000)}</td></tr>
+<tr class="ind"><td>쿠폰 1,000원 × ${c1}장</td><td class="r">${won(c1 * 1000)}</td></tr>
+<tr class="ind"><td>쿠폰 2,000원 × ${c2}장</td><td class="r">${won(c2 * 2000)}</td></tr>
+</table>
+<div class="small mut" style="margin-top:6px">참고: 텀블러 할인 ${tumbN}잔 · ${won(tumbW)} (총 할인 금액에 넣지 않음)${vend.length ? ` · 자판기 계좌이체(현금 교환) ${vend.length}건 · ${won(vendW)} (총 결제 금액에서 제외)` : ''}</div></div>
+<div class="small mut" style="margin-top:8px;text-align:right">출력 ${new Date().toLocaleString('ko-KR')}</div>
+<script>window.addEventListener('load',()=>{if(!/noprint/.test(location.hash))setTimeout(()=>window.print(),400)})</script>
+</body></html>`;
+}
+async function openReport(date) {
+  toast('결제 내역서를 만드는 중…', 4000);
+  let orders;
+  try { const r = await apiGet('history', { date, full: '1' }); orders = (r.orders || []).slice().sort((a, b) => a.no - b.no); }
+  catch (e) { toast('불러오지 못했어요: ' + esc(e.message)); return; }
+  const html = reportHtml(date, orders);
+  let w = null; try { w = window.open('', '_blank'); } catch (e) { }
+  if (w) { w.document.open(); w.document.write(html); w.document.close(); return; }
+  // 새 창이 막힌 경우: 화면 안에서 보여 주고 인쇄
+  const ov = document.createElement('div'); ov.className = 'overlay'; ov.style.zIndex = 960;
+  ov.innerHTML = `<div class="dialog" style="width:1100px;height:calc(var(--stage-h) - 40px);display:flex;flex-direction:column"><div class="row-btn" style="justify-content:space-between;margin-bottom:8px"><b class="h2">결제 내역서</b><span><button class="btn pri" data-r="print">PDF로 저장 / 인쇄</button> <button class="btn sec" data-r="close">닫기</button></span></div><iframe style="flex:1;border:1px solid #ddd;border-radius:10px;width:100%"></iframe></div>`;
+  $('#stage').appendChild(ov);
+  const fr = $('iframe', ov); fr.srcdoc = html.replace("if(!/noprint/.test(location.hash))", 'if(false)');
+  ov.addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (!b) return; if (b.dataset.r === 'close') ov.remove(); else { try { fr.contentWindow.print(); } catch (er) { toast('이 화면에서는 인쇄가 막혀 있어요. 실제 프로그램 주소에서 해 주세요'); } } });
 }
