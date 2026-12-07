@@ -1,6 +1,6 @@
 // 공통 기능: 저장, 설정, 서버 통신(데모 모드 포함), 화면 비율, 테마, 설정 창, 크게 보기
 // 화면 버전은 여기서 관리합니다 (config.js 는 건드리지 않아도 됨). 고칠 때 version.json 과 같이 올리세요.
-const APP_VERSION = '1.7.3';
+const APP_VERSION = '1.8.1';
 // 기본 테마: 'auto' = 날짜에 따라 자동으로 바뀜. 고정하려면 basic / xmas / ocean / spring / sunset / forest 중 하나
 const DEFAULT_THEME = 'auto';
 // 자동 테마 달력 (월-일, 위에서부터 먼저 맞는 것을 씀). 기간을 바꾸거나 줄을 더해도 됩니다.
@@ -31,7 +31,7 @@ const THEMES = {
   xmas:   { name: '크리스마스', p: '#c0182b', pl: '#fbe6e8', bg: '#fbf7f0', ac: '#e8b931', side: '#1d5a3a', kh: '#123d27' },
   ocean:  { name: '바다', p: '#0f6e8c', pl: '#dff1f7', bg: '#f2f9fb', ac: '#ffd166', side: '#0f6e8c', kh: '#0b3a4a' },
   spring: { name: '봄 벚꽃', p: '#c9466a', pl: '#fde6ec', bg: '#fff7f9', ac: '#ffe28a', side: '#c9466a', kh: '#5c1f33' },
-  sunset: { name: '노을', p: '#d2601a', pl: '#fdeadb', bg: '#fff8f1', ac: '#ffd84d', side: '#d2601a', kh: '#4a2410' },
+  sunset: { name: '가을 노을', p: '#d2601a', pl: '#fdeadb', bg: '#fff8f1', ac: '#ffd84d', side: '#d2601a', kh: '#4a2410' },
   forest: { name: '숲', p: '#2f7a4f', pl: '#e3f3e8', bg: '#f5faf6', ac: '#ffd84d', side: '#2f7a4f', kh: '#173d28' },
 };
 let THEME_OPT = null;
@@ -44,16 +44,56 @@ function applyTheme(opt) {
   document.body.classList.remove(...Object.keys(THEMES).map(k => 'theme-' + k));
   document.body.classList.add('theme-' + id);
   const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t.side;
-  // 크리스마스: 눈 내리기 (화면 조작은 막지 않음)
-  const old = document.getElementById('snow'); if (old) old.remove();
-  if (id === 'xmas' && document.getElementById('stage') && !(opt && opt.snow === false)) {
-    const s = document.createElement('div'); s.id = 'snow';
-    let h = '';
-    for (let i = 0; i < 28; i++) {
-      const size = 4 + (i * 7) % 8, left = (i * 37) % 100, dur = 9 + (i * 5) % 9, delay = -((i * 3.7) % dur);
-      h += `<i style="left:${left}%;width:${size}px;height:${size}px;animation-duration:${dur}s;animation-delay:${delay}s"></i>`;
+  decorate(id, opt);
+}
+
+// ───────── 계절 장식 (화면 조작은 막지 않음) ─────────
+// 주문 화면: 떨어지는 장식(눈·꽃잎·잎·단풍·물방울) + 크리스마스는 산타 추격, 바다는 물고기 / 직원 화면: 윗줄 아래 장식 띠
+const FX = { xmas: 'snow', spring: 'petal', forest: 'leaf', sunset: 'maple', ocean: 'bubble', basic: 'spark' };
+const SPR = {
+  santa: '<svg viewBox="-18 0 66 52" class="spr"><ellipse cx="18" cy="49" rx="20" ry="2.5" fill="rgba(0,0,0,.18)"/><g class="sack"><path d="M-2 16q-14 4-15 18q0 10 12 10h12q10 0 10-12q-2-12-12-15z" fill="#b9824c"/><path d="M-12 32q6 4 14 1M-8 24q5 3 10 0" stroke="#9a6a3a" stroke-width="1.4" fill="none"/><path d="M-4 14q4-4 8 0l-1 4h-6z" fill="#8a5a2e"/><circle cx="0" cy="10" r="3" fill="#e2492b"/><circle cx="5" cy="11" r="2.4" fill="#3f9a55"/><path d="M2 15L30 33" stroke="#6b4423" stroke-width="2.4" stroke-linecap="round"/></g><rect x="14" y="40" width="7" height="9" rx="2" fill="#2b1d16"/><rect x="27" y="40" width="7" height="9" rx="2" fill="#2b1d16"/><ellipse cx="24" cy="32" rx="13" ry="12" fill="#d6262f"/><rect x="11" y="31" width="26" height="4.5" fill="#2b1d16"/><rect x="21" y="30.5" width="6" height="5.5" rx="1" fill="#f3c33d"/><circle cx="36" cy="27" r="4.2" fill="#d6262f"/><circle cx="39" cy="27" r="2.6" fill="#f6e6d8"/><circle cx="25" cy="17" r="8" fill="#f8d2b4"/><path d="M16 18q9 14 18 0q-2 9-9 10q-7-1-9-10z" fill="#fff"/><circle cx="28" cy="15" r="1.3" fill="#2b1d16"/><circle cx="31" cy="18" r="1.6" fill="#f08a80"/><path d="M15 12q8-12 21-2l-3 3H18z" fill="#d6262f"/><rect x="15" y="11" width="21" height="4" rx="2" fill="#fff"/><circle cx="12" cy="6" r="3.4" fill="#fff"/><path d="M15 12Q11 6 12 6" stroke="#d6262f" stroke-width="4" fill="none"/></svg>',
+  deer: '<svg viewBox="0 0 60 50" class="spr"><ellipse cx="28" cy="47" rx="17" ry="2.5" fill="rgba(0,0,0,.18)"/><g stroke="#7a4a26" stroke-width="4" stroke-linecap="round"><path d="M14 30v15M22 31v14M34 31v14M41 30v15"/></g><ellipse cx="28" cy="28" rx="16" ry="9" fill="#a8693b"/><ellipse cx="27" cy="31" rx="9" ry="4.5" fill="#d9a877"/><path d="M12 25q-6-2-6 4" stroke="#a8693b" stroke-width="3" fill="none"/><path d="M40 24l6-10" stroke="#a8693b" stroke-width="7" stroke-linecap="round"/><ellipse cx="49" cy="12" rx="7" ry="5.5" fill="#a8693b"/><circle cx="56" cy="13" r="3" fill="#ff2a3a"/><circle cx="56" cy="13" r="5" fill="rgba(255,60,70,.25)"/><circle cx="49" cy="10" r="1.3" fill="#2b1d16"/><g stroke="#6b4423" stroke-width="2" fill="none" stroke-linecap="round"><path d="M46 7q-3-6 1-9M46 4l-4-2M50 7q2-6 7-6M53 3l1-3"/></g><ellipse cx="44" cy="9" rx="2" ry="3" fill="#8a5530"/></svg>',
+  sleigh: '<svg viewBox="0 0 132 56" class="spr"><path d="M40 26L58 30" stroke="#7a4a26" stroke-width="1.5"/><g transform="translate(64 2) scale(.92)"><g stroke="#7a4a26" stroke-width="4" stroke-linecap="round"><path d="M14 30l-6 12M22 31l4 12M34 31l-6 12M41 30l6 12"/></g><ellipse cx="28" cy="28" rx="16" ry="9" fill="#a8693b"/><path d="M40 24l6-10" stroke="#a8693b" stroke-width="7" stroke-linecap="round"/><ellipse cx="49" cy="12" rx="7" ry="5.5" fill="#a8693b"/><circle cx="56" cy="13" r="3" fill="#ff2a3a"/><circle cx="56" cy="13" r="6" fill="rgba(255,60,70,.3)"/><circle cx="49" cy="10" r="1.3" fill="#2b1d16"/><g stroke="#6b4423" stroke-width="2" fill="none" stroke-linecap="round"><path d="M46 7q-3-6 1-9M50 7q2-6 7-6"/></g></g><circle cx="22" cy="14" r="6.5" fill="#f8d2b4"/><path d="M15 15q7 11 14 0q-2 8-7 8q-5 0-7-8z" fill="#fff"/><path d="M14 10q7-10 17-1l-2 2H16z" fill="#d6262f"/><rect x="14" y="9" width="17" height="3.4" rx="1.7" fill="#fff"/><circle cx="12" cy="5" r="3" fill="#fff"/><ellipse cx="22" cy="29" rx="11" ry="8" fill="#d6262f"/><path d="M6 27q-6-10 2-14q8-2 9 8z" fill="#b9824c"/><circle cx="7" cy="12" r="2.4" fill="#e2492b"/><path d="M4 26h40q4 0 4 5v4q0 8-10 8H14Q4 43 4 33z" fill="#b8121f"/><path d="M8 30h34" stroke="#f3c33d" stroke-width="2.5"/><path d="M2 49h44q8 0 8-7" stroke="#f3c33d" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M12 43v6M38 43v6" stroke="#f3c33d" stroke-width="3"/><circle cx="2" cy="47" r="2" fill="#f3c33d"/></svg>',
+  fish: c => `<svg viewBox="0 0 40 24" class="spr"><path d="M30 12L40 3v18z" fill="${c}"/><ellipse cx="17" cy="12" rx="16" ry="10" fill="${c}"/><circle cx="8" cy="10" r="2.2" fill="#fff"/><circle cx="7.6" cy="10" r="1.1" fill="#103a5a"/><path d="M16 5q4 7 0 14" stroke="rgba(255,255,255,.55)" stroke-width="2" fill="none"/></svg>`,
+};
+function santaChase() {
+  return `<div class="chase"><div class="rd">${SPR.deer}</div>
+    <div class="st">${SPR.santa}<span class="say s1">거기 서~!</span><span class="say s2">잡았다!</span><span class="say s4">보따리에서 썰매 짠!</span><i class="poof"></i></div>
+    <div class="sl">${SPR.sleigh}<span class="say s3">메리 크리스마스!</span><i class="trail"></i></div></div>`;
+}
+function fishSchool() {
+  const cs = ['#ffb347', '#ff7a8a', '#7fd4ff', '#ffe066', '#9be38f'];
+  return `<div class="school">${cs.map((col, i) => `<div class="fish" style="--d:${14 + i * 3}s;--dl:${-i * 4.3}s;--y:${(i * 37) % 70}%">${SPR.fish(col)}</div>`).join('')}</div>`;
+}
+function decorate(id, opt) {
+  ['snow', 'runner', 'kdeco'].forEach(x => { const e = document.getElementById(x); if (e) e.remove(); });
+  document.body.classList.remove('has-runner', 'has-deco');
+  const stage = document.getElementById('stage'); if (!stage) return;
+  const kitchen = !!(opt && opt.snow === false);
+  if (!kitchen) {
+    // 떨어지는(바다는 올라가는) 장식
+    const kind = FX[id] || 'spark';
+    const s = document.createElement('div'); s.id = 'snow'; s.className = 'fx-' + kind;
+    const n = kind === 'snow' ? 28 : kind === 'spark' ? 16 : 18; let h = '';
+    for (let i = 0; i < n; i++) {
+      const size = (kind === 'snow' ? 4 : 9) + (i * 7) % 8, left = (i * 37) % 100, dur = 9 + (i * 5) % 9, delay = -((i * 3.7) % dur);
+      h += `<i style="left:${left}%;width:${size}px;height:${size}px;animation-duration:${dur}s;animation-delay:${delay}s;--r:${(i * 53) % 360}deg${kind === 'spark' ? `;top:${(i * 61) % 92}%` : ''}"></i>`;
     }
-    s.innerHTML = h; document.getElementById('stage').appendChild(s);
+    s.innerHTML = h; stage.appendChild(s);
+    // 메뉴 화면 위쪽 길: 크리스마스 = 산타가 루돌프를 쫓아감, 바다 = 물고기
+    if (id === 'xmas' || id === 'ocean') {
+      const r = document.createElement('div'); r.id = 'runner'; r.className = 'lane-' + id;
+      r.innerHTML = id === 'xmas' ? santaChase() : fishSchool();
+      stage.appendChild(r); document.body.classList.add('has-runner');
+    }
+  } else {
+    // 직원 화면: 윗줄 바로 아래 장식 띠
+    const d = document.createElement('div'); d.id = 'kdeco'; d.className = 'kdeco kd-' + id;
+    let inner = '';
+    if (id === 'xmas') inner = '<i class="bulbs"></i>' + santaChase();
+    else if (id === 'ocean') inner = '<i class="waves"></i>' + fishSchool();
+    else inner = '<i class="line"></i>' + Array.from({ length: 9 }, (_, i) => `<i class="dr dr-${FX[id] || 'spark'}" style="--d:${16 + (i * 7) % 12}s;--dl:${-i * 2.9}s;--y:${(i * 29) % 60}%;--r:${(i * 47) % 360}deg"></i>`).join('');
+    d.innerHTML = inner; stage.appendChild(d); document.body.classList.add('has-deco');
   }
 }
 const LS = {
@@ -209,6 +249,17 @@ function startVersionCheck(isIdle) {
 }
 
 // ───────── 길게 누르기 (설정 진입) ─────────
+// 같은 메뉴끼리 모으기: 메뉴판 순서(종류 → 메뉴) → 온도(핫 → 아이스) → 샷 → 텀블러, 자판기는 맨 뒤
+function sortLines(lines, menu) {
+  const cats = [], pos = {}, byName = {};
+  (menu || []).forEach(m => { if (!cats.includes(m.cat)) cats.push(m.cat); });
+  (menu || []).forEach((m, i) => { const k = cats.indexOf(m.cat) * 1000 + i; pos[m.id] = k; if (byName[m.name] == null) byName[m.name] = k; });
+  const p = l => l.vend || l.id === 'VEND' ? 1e9 : (pos[l.id] != null ? pos[l.id] : (byName[l.name] != null ? byName[l.name] : 1e8));
+  const t = x => x === '핫' ? 0 : x === '아이스' ? 1 : 2;
+  return (lines || []).map((l, k) => [l, k]).sort((a, b) => p(a[0]) - p(b[0]) || String(a[0].name).localeCompare(String(b[0].name)) || t(a[0].temp) - t(b[0].temp)
+    || (a[0].shots || 0) - (b[0].shots || 0) || (a[0].tumb || 0) - (b[0].tumb || 0) || a[1] - b[1]).map(x => x[0]);
+}
+
 // 길게 누르는 동안 깜빡이며 아래 막대가 차오르고, 다 차면 한 번 번쩍 → 설정 열기
 function lpHold(el, ms) {                 // 누르기 시작: 깜빡임 + 막대 채우기
   el.style.setProperty('--lp', ms + 'ms');

@@ -48,13 +48,25 @@ function board() {
   return { main, tail: pending, count: waiting.length };
 }
 
-// 메뉴가 많으면 세로 2칸
-const TALL = new Set();   // 실제로 그려 보니 1칸에 넘친 주문
-function trayTall(o) {
-  if (TALL.has(o.id)) return true;
-  const w = o.lines.reduce((s, l) => s + (l.vend ? 2 : 1) + (l.shots && l.tumb ? 1 : 0) + (String(l.name).length > 9 && (l.shots || l.tumb) ? 0.5 : 0), 0)
-    + ((Number(o.td) || Number(o.cd)) ? 1.5 : 0);
-  return w > 5;
+// 메뉴판 순서 (같은 메뉴끼리 모으기용). 시트 메뉴를 한 번 받아 두고, 없으면 기본 메뉴
+let KMENU = LS.get('menu', null) || DEFAULT_MENU;
+apiGet('menu').then(r => { if (r && r.menu && r.menu.length) { KMENU = r.menu; LS.set('menu', KMENU); render(); } }).catch(() => { });
+
+// 판 1장 = 세로 24줄(위 칸 12줄 + 아래 칸 12줄). 메뉴가 많은 카드는 필요한 줄 수만큼만 아래로 늘어남
+const U = 24, HALF = 12;
+function unitPx() { const g = $('#grid'); return Math.max(10, (g.clientHeight - 14) / U); }
+function colPx() { const g = $('#grid'); return (g.clientWidth - 36 - 14 * 3) / 4; }
+// 카드를 몰래 그려 보고 필요한 줄 수를 잼 (최소 12줄, 최대 24줄)
+function measureNeeds(list) {
+  const need = new Map(); if (!list.length) return need;
+  let m = $('#kmeasure');
+  if (!m) { m = document.createElement('div'); m.id = 'kmeasure'; m.className = 'k-measure'; $('#stage').appendChild(m); }
+  m.style.width = colPx() + 'px';
+  m.innerHTML = list.map(o => trayHtml(o, '', false)).join('');
+  const u = unitPx();
+  [...m.children].forEach((el, i) => { need.set(list[i].id, Math.min(U, Math.max(HALF, Math.ceil((el.offsetHeight + 14) / u)))); });
+  m.innerHTML = '';
+  return need;
 }
 function amountHtml(o) {
   const sub = Number(o.sub) || 0, td = Number(o.td) || 0, cd = Number(o.cd) || 0;
@@ -71,7 +83,7 @@ function trayHtml(o, style, pend) {
   const kind = trayKind(o); const paid = isPaid(o); const later = isLater(o); const doneAlready = o.make === '완료';
   const payTxt = o.pay === 'cash' ? (hasCoupon(o) ? '현금 · 쿠폰' : '현금') : (hasCoupon(o) ? '계좌이체 · 쿠폰' : '계좌이체');
   const name = o.nameImg && o.nameImg !== 'hand' && !o.name ? `<img src="${o.nameImg}" alt="손글씨 이름">` : esc(o.name || (o.nameImg ? '(손글씨 이름)' : '(이름 없음)'));
-  const lines = o.lines.map(l => l.vend
+  const lines = sortLines(o.lines, KMENU).map(l => l.vend
     ? `<div style="font-size:15px;font-weight:700;margin-top:4px">자판기 계좌이체</div><div class="vend">현금 ${won(l.amount)} 전달</div>`
     : `<div class="ol"><span class="tt ${l.temp === '핫' ? 'hot' : 'ice'}">${esc(l.temp || '')}</span>
         <span>${esc(l.name)}${l.shots ? `<span class="sh">샷+${l.shots}</span>` : ''}${l.tumb ? `<span class="tu">텀블러${l.tumb}개</span>` : ''}</span>
@@ -88,45 +100,41 @@ function trayHtml(o, style, pend) {
     <div class="ft"><div class="ftl">${left}${laterBtn}</div><div>${payBtn}</div></div></div>`;
 }
 
-// 4칸 × 2줄 판에 왼쪽→오른쪽, 위→아래로 배치 (긴 주문은 세로 2칸). 자리가 없으면 다음 페이지
-function layoutPages(list, tail) {
-  const pages = []; let grid, cur, items;
-  const fresh = () => { grid = [[0, 0, 0, 0], [0, 0, 0, 0]]; cur = 0; items = []; pages.push({ items, grid, get cur() { return cur; } }); };
+// 4칸 × 2줄 판에 왼쪽→오른쪽, 위→아래로 배치. 긴 주문은 필요한 줄만큼 아래로 늘어나고, 그 아래 칸은 비워 둠
+function layoutPages(list, tail, need) {
+  const pages = []; let used, cur, items;
+  const fresh = () => { used = [0, 0, 0, 0]; cur = 0; items = []; pages.push(items); };
+  const nd = o => need.get(o.id) || HALF;
+  // i: 0~3 위 칸, 4~7 아래 칸
+  const fits = (i, h) => i < 4 ? used[i] === 0 : (used[i - 4] <= HALF && U - Math.max(used[i - 4], HALF) >= h);
+  const put = (o, i, h, pend) => {
+    const c = i % 4;
+    if (i < 4) { items.push({ o, r: 0, c, h, pend }); used[c] = h; }
+    else { const r = Math.max(used[c], HALF); items.push({ o, r, c, h: U - r, pend }); used[c] = U; }
+  };
   fresh();
-  const fits = (i, h) => { const r = Math.floor(i / 4), c = i % 4; return r + h <= 2 && !grid[r][c] && !(h === 2 && grid[1][c]); };
-  const put = (o, i, h, pend) => { const r = Math.floor(i / 4), c = i % 4; grid[r][c] = 1; if (h === 2) grid[1][c] = 1; items.push({ o, r, c, h, pend }); };
   (list || []).forEach(o => {
-    const h = trayTall(o) ? 2 : 1;
+    const h = nd(o);
     const tryPlace = () => { for (let i = cur; i < 8; i++) if (fits(i, h)) { put(o, i, h); cur = i + 1; return true; } return false; };
     if (!tryPlace()) { fresh(); tryPlace(); }
   });
   // 아직 10분 전이 안 된 예약은 마지막 페이지의 맨 뒤 칸(8번)부터 채움 (빠른 예약이 왼쪽)
-  const t = (tail || []).slice();
-  const need = [];
+  const t = (tail || []).slice(); const rest = [];
   for (let n = t.length - 1; n >= 0; n--) {
-    const o = t[n], h = trayTall(o) ? 2 : 1;
-    let placed = false;
+    const o = t[n], h = nd(o); let placed = false;
     for (let i = 7; i >= cur; i--) if (fits(i, h)) { put(o, i, h, true); placed = true; break; }
-    if (!placed) need.unshift(o);
+    if (!placed) rest.unshift(o);
   }
-  if (need.length) { fresh(); need.forEach((o, idx) => { const h = trayTall(o) ? 2 : 1; for (let i = 8 - need.length + idx; i < 8; i++) if (fits(i, h)) { put(o, i, h, true); break; } }); }
-  return pages.map(p => p.items);
+  if (rest.length) { fresh(); rest.forEach((o, idx) => { const h = nd(o); for (let i = 8 - rest.length + idx; i < 8; i++) if (fits(i, h)) { put(o, i, h, true); break; } }); }
+  return pages;
 }
 
 function render() {
   const b = board(); const any = b.main.length + b.tail.length;
-  const laid = layoutPages(b.main, b.tail); const pages = laid.length;
+  const laid = layoutPages(b.main, b.tail, measureNeeds(b.main.concat(b.tail))); const pages = laid.length;
   PAGE = Math.min(PAGE, pages - 1);
   const slice = any ? laid[PAGE] : [];
   $('#grid').innerHTML = slice.length ? slice.map(it => trayHtml(it.o, `grid-row:${it.r + 1} / span ${it.h};grid-column:${it.c + 1}`, it.pend)).join('') : '<div class="k-empty">대기 중인 주문이 없어요</div>';
-  // 그려 본 뒤 1칸 카드에서 메뉴가 넘치면 2칸으로 바꿔 다시 배치
-  let grew = false;
-  slice.forEach(it => {
-    if (it.h !== 1) return;
-    const box = document.querySelector(`.tray[data-oid="${CSS.escape(it.o.id)}"] .lines`);
-    if (box && box.scrollHeight > box.clientHeight + 2) { TALL.add(it.o.id); grew = true; }
-  });
-  if (grew && !render._again) { render._again = true; render(); render._again = false; return; }
   $('#prev').disabled = PAGE === 0; $('#next').disabled = PAGE >= pages - 1;
   const laterN = ORDERS.concat(DONE.filter(o => o.make === '완료')).filter(o => isLater(o)).length;
   $('#kcount').innerHTML = `대기 <b>${b.count}</b>건 · 완료 <b>${DONE.filter(o => o.make === '완료').length + PENDING_DONE.size}</b>건${laterN ? ` <span class="laterchip">🎒 하교 후 결제 ${laterN}건</span>` : ''}`;

@@ -29,6 +29,7 @@ function totals() {
 function render() {
   const z = $('#zoomwrap');
   let h = '';
+  document.body.classList.toggle('on-menu', S.screen === 'menu');
   if (S.screen === 'menu') h = menuScr();
   else if (S.screen === 'discount') h = discountScr();
   else if (S.screen === 'name') h = nameScr();
@@ -70,7 +71,9 @@ function menuScr() {
 function lineHtml(l, i, withX) {
   const temp = l.vend ? '<span class="t none">자판기</span>' : l.temp ? `<span class="t ${l.temp === '핫' ? 'hot' : 'ice'}">${l.temp}</span>` : '<span class="t none">기타</span>';
   return `<div class="line">${temp}<div><b>${esc(l.name)}</b>${l.shots ? `<span class="sh">샷+${l.shots}</span>` : ''}${l.tumb ? `<span class="tumb">텀블러${l.tumb}개</span>` : ''}</div>
-    <div><div class="q">${l.vend ? '' : l.qty + qtyUnit(l)}</div><div class="a">${won(lineAmt(l))}</div></div>
+    <div>${withX && !l.vend
+      ? `<div class="stp"><button data-a="line-dec" data-v="${i}" ${l.qty <= 1 ? 'disabled' : ''} aria-label="한 개 빼기">−</button><b>${l.qty}</b><button data-a="line-inc" data-v="${i}" ${l.qty >= 20 ? 'disabled' : ''} aria-label="한 개 더하기">+</button></div>`
+      : `<div class="q">${l.vend ? '' : l.qty + qtyUnit(l)}</div>`}<div class="a">${won(lineAmt(l))}</div></div>
     ${withX ? `<button class="x" data-a="line-x" data-v="${i}">✕</button>` : '<span></span>'}</div>`;
 }
 function sumHtml(t, big) {
@@ -291,6 +294,7 @@ function addOpt() {
     const ex = S.lines.find(l => l.key === key);
     if (ex) { ex.qty += g.qty; ex.tumb += g.tumb; }
     else S.lines.push({ key, id: m.id, name: m.name, temp, shots: g.shots, qty: g.qty, tumb: g.tumb, price: m.price, tumbOk: !!m.tumb, vend: false });
+    S.lines = sortLines(S.lines, MENU);   // 같은 메뉴끼리 모으기
   });
   S.opt = null;
 }
@@ -308,6 +312,8 @@ function onAction(a, v, d, el) {
     case 'opt-cancel': S.opt = null; break;
     case 'opt-add': addOpt(); break;
     case 'line-x': S.lines.splice(Number(v), 1); break;
+    case 'line-inc': { const l = S.lines[Number(v)]; if (l && !l.vend && l.qty < 20) l.qty++; break; }      // 장바구니에서 수량 +
+    case 'line-dec': { const l = S.lines[Number(v)]; if (l && !l.vend && l.qty > 1) { l.qty--; l.tumb = Math.min(l.tumb, l.qty); } break; }  // 수량 − (텀블러 개수도 넘지 않게)
     case 'clear': S.lines = []; S.c = {}; break;
     case 'menu-next': if (!S.lines.length) return; S.screen = hasDrinks() ? 'discount' : 'name'; break;
     case 'coupon': S.c[v] = Math.max(0, (S.c[v] || 0) + T); break;
@@ -347,6 +353,7 @@ function onAction(a, v, d, el) {
       const ex = S.lines.find(l => l.vend);
       if (ex) ex.price += S.vendAmt;
       else S.lines.push({ key: 'VEND', id: 'VEND', name: '자판기 계좌이체', temp: '', shots: 0, qty: 1, tumb: 0, price: S.vendAmt, tumbOk: false, vend: true });
+      S.lines = sortLines(S.lines, MENU);
       S.vendAmt = 0; S.screen = 'menu'; break;
     }
     case 'zoom': Zoom.set(settings().zoom, 0, 0); return;
