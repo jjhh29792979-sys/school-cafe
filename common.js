@@ -1,6 +1,6 @@
 // 공통 기능: 저장, 설정, 서버 통신(데모 모드 포함), 화면 비율, 테마, 설정 창, 크게 보기
 // 화면 버전은 여기서 관리합니다 (config.js 는 건드리지 않아도 됨). 고칠 때 version.json 과 같이 올리세요.
-const APP_VERSION = '1.8.1';
+const APP_VERSION = '1.8.3';
 // 기본 테마: 'auto' = 날짜에 따라 자동으로 바뀜. 고정하려면 basic / xmas / ocean / spring / sunset / forest 중 하나
 const DEFAULT_THEME = 'auto';
 // 자동 테마 달력 (월-일, 위에서부터 먼저 맞는 것을 씀). 기간을 바꾸거나 줄을 더해도 됩니다.
@@ -66,7 +66,7 @@ function fishSchool() {
   return `<div class="school">${cs.map((col, i) => `<div class="fish" style="--d:${14 + i * 3}s;--dl:${-i * 4.3}s;--y:${(i * 37) % 70}%">${SPR.fish(col)}</div>`).join('')}</div>`;
 }
 function decorate(id, opt) {
-  ['snow', 'runner', 'kdeco'].forEach(x => { const e = document.getElementById(x); if (e) e.remove(); });
+  ['snow', 'runner', 'kdeco', 'xdeco'].forEach(x => { const e = document.getElementById(x); if (e) e.remove(); });
   document.body.classList.remove('has-runner', 'has-deco');
   const stage = document.getElementById('stage'); if (!stage) return;
   const kitchen = !!(opt && opt.snow === false);
@@ -85,6 +85,13 @@ function decorate(id, opt) {
       const r = document.createElement('div'); r.id = 'runner'; r.className = 'lane-' + id;
       r.innerHTML = id === 'xmas' ? santaChase() : fishSchool();
       stage.appendChild(r); document.body.classList.add('has-runner');
+    }
+    // 크리스마스: 위 가랜드 + 장바구니 위에 매달린 오너먼트
+    if (id === 'xmas') {
+      const x = document.createElement('div'); x.id = 'xdeco';
+      const orn = [['#d6262f', 12], ['#2f7a4f', 28], ['#f3d36b', 18], ['#d6262f', 32], ['#2f7a4f', 20]];
+      x.innerHTML = '<div class="gar"></div><div class="orn">' + orn.map((o, i) => `<i style="left:${8 + i * 30}px;height:${o[1]}px;--b:${o[0]};animation-delay:${-i * 0.7}s"></i>`).join('') + '</div>';
+      stage.appendChild(x);
     }
   } else {
     // 직원 화면: 윗줄 바로 아래 장식 띠
@@ -581,7 +588,7 @@ th{background:#efe9f6;font-size:9pt}thead{display:table-header-group}tr{page-bre
 @media print{.pbtn{display:none}}
 </style></head><body>
 <button class="pbtn" onclick="window.print()">PDF로 저장 / 인쇄</button>
-<div class="hd"><div><h1>학교 카페 결제 내역서</h1><div class="small mut">주문 ${live.length}건${orders.length - live.length ? ` · 삭제 ${orders.length - live.length}건(합계 제외)` : ''} · 음료 ${cups}잔${eggs ? ` · 구운 계란 ${eggs}개` : ''}</div></div><div class="d">${title}</div></div>
+<div class="hd"><div><h1>CAFE 쉼표 결제 내역서</h1><div class="small mut">주문 ${live.length}건${orders.length - live.length ? ` · 삭제 ${orders.length - live.length}건(합계 제외)` : ''} · 음료 ${cups}잔${eggs ? ` · 구운 계란 ${eggs}개` : ''}</div></div><div class="d">${title}</div></div>
 ${orders.length ? `<table><thead><tr><th style="width:9%">번호<br>시각</th><th style="width:13%">주문자</th><th>주문 내역</th><th style="width:13%">할인</th><th style="width:9%">결제</th><th style="width:11%">금액</th><th style="width:11%">상태</th></tr></thead><tbody>${rows}</tbody></table>` : '<p style="padding:30px;text-align:center" class="mut">이 날은 주문이 없어요</p>'}
 <div class="sum"><h2>${title} 합계</h2><table>
 <tr class="big"><td>총 결제 금액</td><td class="r">${won(tot)}</td></tr>

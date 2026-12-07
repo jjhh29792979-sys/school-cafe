@@ -29,7 +29,7 @@ function totals() {
 function render() {
   const z = $('#zoomwrap');
   let h = '';
-  document.body.classList.toggle('on-menu', S.screen === 'menu');
+  document.body.classList.toggle('on-menu', S.screen === 'menu'); document.body.classList.toggle('on-done', S.screen === 'done');
   if (S.screen === 'menu') h = menuScr();
   else if (S.screen === 'discount') h = discountScr();
   else if (S.screen === 'name') h = nameScr();
@@ -48,8 +48,9 @@ function render() {
 }
 
 function sideBar() {
-  return `<div class="side"><div class="logo lp" id="logo">CAFE<small>학교 카페 주문</small></div>
+  return `<div class="side"><div class="logo lp" id="logo">CAFE <span class="cafe-nm">쉼표</span><small>학교 카페 주문</small></div>
     <div class="tabs">${cats().map(c => `<button class="tab ${c === S.cat ? 'on' : ''}" data-a="cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+    <div class="xbadge"><div>${'Merry'.split('').map(ch => `<b>${ch}</b>`).join('')}</div><div>${'Christmas'.split('').map(ch => `<b>${ch}</b>`).join('')}</div></div>
     <button class="zoombtn" data-a="zoom">🔍 크게 보기</button></div>`;
 }
 function badges(m) {

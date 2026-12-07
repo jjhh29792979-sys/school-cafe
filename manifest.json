@@ -1,6 +1,6 @@
 {
-  "name": "학교 카페 주문",
-  "short_name": "카페 주문",
+  "name": "CAFE 쉼표 주문",
+  "short_name": "CAFE 쉼표",
   "start_url": "index.html",
   "display": "fullscreen",
   "orientation": "landscape",
