@@ -14,6 +14,7 @@ const hasVend = () => S.lines.some(l => l.vend);
 const hasDrinks = () => S.lines.some(l => !l.vend);
 const lineAmt = l => l.vend ? l.price : l.qty * (l.price + l.shots * SHOT);
 const qtyUnit = l => unitOf(l);
+const canTake = m => !!m && m.id !== 'VEND' && m.temp !== 'NONE' && m.temp !== 'COUPON';   // 테이크아웃 잔은 음료만
 
 function totals() {
   let drinks = 0, vend = 0, td = 0;
@@ -73,7 +74,7 @@ function menuScr() {
 function lineHtml(l, i, withX) {
   const temp = l.vend ? '<span class="t none">자판기</span>' : l.temp ? `<span class="t ${tempCls(l)}">${isCouponLine(l) ? '쿠폰' : l.temp}</span>` : '<span class="t none">기타</span>';
   const edit = withX && !l.vend;   // 장바구니 줄을 누르면 옵션 창에서 고치기
-  return `<div class="line${edit ? ' edit' : ''}" ${edit ? `data-a="line-edit" data-v="${i}"` : ''}>${temp}<div><b>${isCouponLine(l) ? esc(l.temp) + ' ' : ''}${esc(l.name)}</b>${l.shots ? `<span class="sh">샷+${l.shots}</span>` : ''}${l.tumb ? `<span class="tumb">텀블러${l.tumb}개</span>` : ''}${edit ? '<div class="edhint">눌러서 고치기 ✎</div>' : ''}</div>
+  return `<div class="line${edit ? ' edit' : ''}" ${edit ? `data-a="line-edit" data-v="${i}"` : ''}>${temp}<div><b>${isCouponLine(l) ? esc(l.temp) + ' ' : ''}${esc(l.name)}</b>${l.shots ? `<span class="sh">샷+${l.shots}</span>` : ''}${l.tumb ? `<span class="tumb">텀블러${l.tumb}개</span>` : ''}${l.take ? `<span class="take">테이크아웃${l.take}</span>` : ''}${edit ? '<div class="edhint">눌러서 고치기 ✎</div>' : ''}</div>
     <div>${withX && !l.vend
       ? `<div class="stp"><button data-a="line-dec" data-v="${i}" ${l.qty <= 1 ? 'disabled' : ''} aria-label="한 개 빼기">−</button><b>${l.qty}</b><button data-a="line-inc" data-v="${i}" ${l.qty >= 20 ? 'disabled' : ''} aria-label="한 개 더하기">+</button></div>`
       : `<div class="q">${l.vend ? '' : l.qty + qtyUnit(l)}</div>`}<div class="a">${won(lineAmt(l))}</div></div>
@@ -177,12 +178,15 @@ function confirmScr() {
   const rows = S.lines.map((l, i) => `<tr><td>${l.vend ? '<span class="t none">자판기</span>' : l.temp ? `<span class="t ${tempCls(l)}">${isCouponLine(l) ? '쿠폰' : l.temp}</span>` : '<span class="t none">기타</span>'}</td>
     <td style="font-weight:800">${isCouponLine(l) ? esc(l.temp) + ' ' : ''}${esc(l.name)}${l.shots ? `<span class="sh">샷+${l.shots}</span>` : ''}</td>
     <td>${!l.vend && l.tumbOk   // 확인 화면에서도 텀블러 개수 바로 고치기
-      ? `<div class="tstp"><button data-a="line-tdec" data-v="${i}" ${l.tumb <= 0 ? 'disabled' : ''} aria-label="텀블러 한 개 빼기">−</button><b>${l.tumb}</b><button data-a="line-tinc" data-v="${i}" ${l.tumb >= l.qty ? 'disabled' : ''} aria-label="텀블러 한 개 더하기">+</button></div>`
+      ? `<div class="tstp"><button data-a="line-tdec" data-v="${i}" ${l.tumb <= 0 ? 'disabled' : ''} aria-label="텀블러 한 개 빼기">−</button><b>${l.tumb}</b><button data-a="line-tinc" data-v="${i}" ${l.tumb + (l.take || 0) >= l.qty ? 'disabled' : ''} aria-label="텀블러 한 개 더하기">+</button></div>`
+      : '<span style="color:#bbb">—</span>'}</td>
+    <td>${!l.vend && l.takeOk   // 테이크아웃 잔 (텀블러 + 테이크아웃 ≤ 잔 수)
+      ? `<div class="tstp tkstp"><button data-a="line-kdec" data-v="${i}" ${(l.take || 0) <= 0 ? 'disabled' : ''} aria-label="테이크아웃 한 잔 빼기">−</button><b>${l.take || 0}</b><button data-a="line-kinc" data-v="${i}" ${l.tumb + (l.take || 0) >= l.qty ? 'disabled' : ''} aria-label="테이크아웃 한 잔 더하기">+</button></div>`
       : '<span style="color:#bbb">—</span>'}</td>
     <td style="font-weight:900">${l.vend ? '' : l.qty + qtyUnit(l)}</td><td style="text-align:right">${won(lineAmt(l))}</td></tr>`).join('');
   return `<div class="scr">${flow('confirm')}<div class="body">
     <div class="panel col" style="flex:1"><div class="h1">주문 내용을 확인해 주세요</div><div class="sub">맞으면 '주문하기'를 눌러 주세요</div>
-      <div style="flex:1;overflow:auto;margin-top:10px"><table class="ct"><tr><th>온도</th><th>메뉴</th><th>텀블러 <span style="font-weight:500;font-size:13px;color:#7a6f8a">(1개 −${won(TD)})</span></th><th>수량</th><th style="text-align:right">금액</th></tr>${rows}</table></div>
+      <div style="flex:1;overflow:auto;margin-top:10px"><table class="ct"><tr><th>온도</th><th>메뉴</th><th>텀블러 <span style="font-weight:500;font-size:13px;color:#7a6f8a">(1개 −${won(TD)})</span></th><th>테이크아웃</th><th>수량</th><th style="text-align:right">금액</th></tr>${rows}</table></div>
       <div style="display:flex;gap:30px;margin-top:16px;font-size:18px;align-items:center"><div>주문자 ${nameView()}</div><div>결제 <b style="font-size:22px" class="P">${S.pay === 'cash' ? '현금' : '계좌이체'}</b></div>${S.pickup ? `<div>수령 예약 <b style="font-size:22px;color:#b26a00">⏰ ${esc(S.pickup)}</b></div>` : ''}</div></div>
     <div class="col" style="width:400px"><div class="panel">${sumHtml(t, true)}</div>
       <button class="btn pri big" style="margin-top:auto;height:90px" data-a="order">주문하기</button>
@@ -258,13 +262,13 @@ function pickModal() {
 // ───────── 옵션 창 ─────────
 function openOpt(m) {
   const temp = m.temp === 'ICE_ONLY' ? 'ICE' : m.temp === 'HOT_ONLY' ? 'HOT' : m.temp === 'NONE' ? '' : null;
-  S.opt = { id: m.id, temp, cups: [{ shots: 0, tumb: false }] };
+  S.opt = { id: m.id, temp, cups: [{ shots: 0, tumb: false, take: false }] };
 }
 // 온도 글자 (쿠폰은 '1,000원권'처럼 종류)
 function optTempTxt(m, o) { return m.temp === 'COUPON' ? (o.temp ? won(o.temp) + '권' : '') : (TEMP_TXT[o.temp || ''] || ''); }
 function optGroups(m, o) {
   const g = {};
-  o.cups.forEach(c => { const k = c.shots; g[k] = g[k] || { shots: k, qty: 0, tumb: 0 }; g[k].qty++; if (c.tumb) g[k].tumb++; });
+  o.cups.forEach(c => { const k = c.shots; g[k] = g[k] || { shots: k, qty: 0, tumb: 0, take: 0 }; g[k].qty++; if (c.tumb) g[k].tumb++; if (c.take) g[k].take++; });
   return Object.values(g).sort((a, b) => b.shots - a.shots);
 }
 function optModal() {
@@ -277,10 +281,11 @@ function optModal() {
   else if (m.temp === 'ICE_ONLY') tempRow = '<div class="tb ice on fixed" style="display:flex;align-items:center;justify-content:center">ICE ONLY · 아이스로만 제공돼요</div>';
   else if (m.temp === 'HOT_ONLY') tempRow = '<div class="tb hot on fixed" style="display:flex;align-items:center;justify-content:center">HOT · 따뜻하게만 제공돼요</div>';
   else if (CP) tempRow = CONFIG.COUPONS.map(v => `<button class="tb cp ${String(o.temp) === String(v) ? 'on' : ''}" data-a="opt-temp" data-v="${v}">${won(v)}권</button>`).join('');
-  const perCup = m.shot || m.tumb;
+  const TK = canTake(m);   // 테이크아웃 잔 (음료만)
+  const perCup = m.shot || m.tumb || TK;
   const cupRows = perCup ? o.cups.map((c, i) => `<tr><td style="width:110px">${i + 1}${unit}째</td>
       <td>${m.shot ? `<span style="font-size:15px;color:#7a6f8a;margin-right:10px">샷 추가</span>${stepper('cup-shot', i, c.shots, true)}` : ''}</td>
-      <td style="text-align:right">${m.tumb ? `<button class="chk ${c.tumb ? 'on' : ''}" data-a="cup-tumb" data-v="${i}"><i>${c.tumb ? '✓' : ''}</i>텀블러 사용</button>` : ''}</td></tr>`).join('') : '';
+      <td style="text-align:right;white-space:nowrap">${m.tumb ? `<button class="chk ${c.tumb ? 'on' : ''}" data-a="cup-tumb" data-v="${i}"><i>${c.tumb ? '✓' : ''}</i>텀블러 사용</button>` : ''}${TK ? `<button class="chk tkchk ${c.take ? 'on' : ''}" data-a="cup-take" data-v="${i}"><i>${c.take ? '✓' : ''}</i>테이크아웃</button>` : ''}</td></tr>`).join('') : '';
   const groups = optGroups(m, o);
   const tTxt = optTempTxt(m, o);
   const total = o.cups.reduce((s, c) => s + price + c.shots * SHOT - (m.tumb && c.tumb ? TD : 0), 0);
@@ -292,7 +297,7 @@ function optModal() {
     ${tempRow ? `<div class="prow" style="padding:12px 0"><div class="k">${CP ? '종류' : '온도'}</div><div class="temp">${tempRow}</div></div>` : ''}
     <div class="prow" style="padding:12px 0"><div class="k">수량</div>${stepper('opt-qty', 0, o.cups.length)}</div>
     ${perCup ? `<div style="font-size:15px;font-weight:800;color:var(--p);margin-top:10px">${unit}마다 고르기 <span style="font-weight:500;color:#7a6f8a">${m.shot ? `· 샷 1개 +${won(SHOT)} ` : ''}${m.tumb ? `· 텀블러 1개 −${won(TD)}` : ''}</span></div><table class="cups">${cupRows}</table>` : ''}
-    <div class="preview"><b>담기면</b><br>${groups.map(g => `${tTxt ? tTxt + ' · ' : ''}${esc(m.name)}${g.shots ? `<span class="sh">샷+${g.shots}</span>` : ''}${g.tumb ? `<span class="tumb">텀블러${g.tumb}개</span>` : ''} · ${g.qty}${unit}`).join('<br>')}</div>
+    <div class="preview"><b>담기면</b><br>${groups.map(g => `${tTxt ? tTxt + ' · ' : ''}${esc(m.name)}${g.shots ? `<span class="sh">샷+${g.shots}</span>` : ''}${g.tumb ? `<span class="tumb">텀블러${g.tumb}개</span>` : ''}${g.take ? `<span class="take">테이크아웃${g.take}</span>` : ''} · ${g.qty}${unit}`).join('<br>')}</div>
     </div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0 14px"><span style="font-size:16px;color:#e0533d;font-weight:700">${ready ? '' : CP ? '쿠폰 종류를 골라 주세요' : '온도를 골라 주세요'}</span><span style="font-size:30px;font-weight:900">${won(total)}</span></div>
     <div class="row-btn"><button class="btn sec" style="width:200px" data-a="opt-cancel">취소</button><button class="btn pri" style="flex:1" data-a="opt-add" ${ready ? '' : 'disabled'}>${o.edit ? '고친 내용으로 바꾸기' : '장바구니 담기'}</button></div></div></div>`;
@@ -302,7 +307,8 @@ function editLine(i) {
   const l = S.lines[i]; if (!l || l.vend) return; const m = byId(l.id); if (!m) return;
   const back = { '핫': 'HOT', '아이스': 'ICE' };
   const temp = m.temp === 'COUPON' ? String(l.price) : (back[l.temp] != null ? back[l.temp] : (l.temp ? null : ''));
-  const cups = Array.from({ length: l.qty }, (_, k) => ({ shots: l.shots || 0, tumb: k < (l.tumb || 0) }));
+  const tb = l.tumb || 0, tk = l.take || 0;
+  const cups = Array.from({ length: l.qty }, (_, k) => ({ shots: l.shots || 0, tumb: k < tb, take: k >= tb && k < tb + tk }));
   S.opt = { id: m.id, temp, cups, edit: l.key };
 }
 function addOpt() {
@@ -313,8 +319,8 @@ function addOpt() {
   optGroups(m, o).forEach(g => {
     const key = m.id + '|' + temp + '|' + g.shots;
     const ex = S.lines.find(l => l.key === key);
-    if (ex) { ex.qty += g.qty; ex.tumb += g.tumb; }
-    else S.lines.push({ key, id: m.id, name: m.name, temp, shots: g.shots, qty: g.qty, tumb: g.tumb, price, tumbOk: !!m.tumb, vend: false });
+    if (ex) { ex.qty += g.qty; ex.tumb += g.tumb; ex.take = (ex.take || 0) + g.take; }
+    else S.lines.push({ key, id: m.id, name: m.name, temp, shots: g.shots, qty: g.qty, tumb: g.tumb, take: g.take, price, tumbOk: !!m.tumb, takeOk: canTake(m), vend: false });
     S.lines = sortLines(S.lines, MENU);   // 같은 메뉴끼리 모으기
   });
   S.opt = null;
@@ -327,17 +333,20 @@ function onAction(a, v, d, el) {
     case 'cat': S.cat = v; break;
     case 'menu': { const m = byId(v); if (!m) return; if (m.id === 'VEND') { S.vendAmt = 0; S.screen = 'vend'; } else openOpt(m); break; }
     case 'opt-temp': S.opt.temp = v; break;
-    case 'opt-qty': { const c = S.opt.cups; if (T > 0) c.push({ shots: 0, tumb: false }); else if (c.length > 1) c.pop(); break; }
+    case 'opt-qty': { const c = S.opt.cups; if (T > 0) c.push({ shots: 0, tumb: false, take: false }); else if (c.length > 1) c.pop(); break; }
     case 'cup-shot': { const c = S.opt.cups[Number(v)]; c.shots = Math.max(0, Math.min(9, c.shots + T)); break; }
-    case 'cup-tumb': { const c = S.opt.cups[Number(v)]; c.tumb = !c.tumb; break; }
+    case 'cup-tumb': { const c = S.opt.cups[Number(v)]; c.tumb = !c.tumb; if (c.tumb) c.take = false; break; }   // 한 잔은 텀블러 또는 테이크아웃 중 하나
+    case 'cup-take': { const c = S.opt.cups[Number(v)]; c.take = !c.take; if (c.take) c.tumb = false; break; }
     case 'line-edit': editLine(Number(v)); break;
-    case 'line-tinc': { const l = S.lines[Number(v)]; if (l && l.tumbOk && l.tumb < l.qty) l.tumb++; break; }   // 확인 화면 텀블러 +
+    case 'line-tinc': { const l = S.lines[Number(v)]; if (l && l.tumbOk && l.tumb + (l.take || 0) < l.qty) l.tumb++; break; }   // 확인 화면 텀블러 + (텀블러+테이크아웃 ≤ 잔 수)
+    case 'line-kinc': { const l = S.lines[Number(v)]; if (l && l.takeOk && l.tumb + (l.take || 0) < l.qty) l.take = (l.take || 0) + 1; break; }   // 확인 화면 테이크아웃 +
+    case 'line-kdec': { const l = S.lines[Number(v)]; if (l && l.take > 0) l.take--; break; }
     case 'line-tdec': { const l = S.lines[Number(v)]; if (l && l.tumb > 0) l.tumb--; break; }                   // 확인 화면 텀블러 −
     case 'opt-cancel': S.opt = null; break;
     case 'opt-add': addOpt(); break;
     case 'line-x': S.lines.splice(Number(v), 1); break;
     case 'line-inc': { const l = S.lines[Number(v)]; if (l && !l.vend && l.qty < 20) l.qty++; break; }      // 장바구니에서 수량 +
-    case 'line-dec': { const l = S.lines[Number(v)]; if (l && !l.vend && l.qty > 1) { l.qty--; l.tumb = Math.min(l.tumb, l.qty); } break; }  // 수량 − (텀블러 개수도 넘지 않게)
+    case 'line-dec': { const l = S.lines[Number(v)]; if (l && !l.vend && l.qty > 1) { l.qty--; l.tumb = Math.min(l.tumb, l.qty); l.take = Math.min(l.take || 0, l.qty - l.tumb); } break; }  // 수량 − (텀블러 개수도 넘지 않게)
     case 'clear': S.lines = []; S.c = {}; break;
     case 'menu-next': if (!S.lines.length) return; S.screen = hasDrinks() ? 'discount' : 'name'; break;
     case 'coupon': S.c[v] = Math.max(0, (S.c[v] || 0) + T); break;
@@ -395,7 +404,7 @@ function payload() {
     clientId: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), pickup: S.pickup || '',
     name: S.name.trim(), nameImg: S.name.trim() ? '' : S.nameImg, pay: S.pay,
     sub: t.sub, td: t.td, c1000: S.c[1000] || 0, c2000: S.c[2000] || 0, cd: t.cd, total: t.total, version: APP_VERSION,
-    lines: S.lines.map(l => ({ id: l.id, name: l.name, temp: l.temp, shots: l.shots, qty: l.qty, tumb: l.tumbOk ? Math.min(l.tumb, l.qty) : 0,
+    lines: S.lines.map(l => ({ id: l.id, name: takeName(l), take: l.take || 0, temp: l.temp, shots: l.shots, qty: l.qty, tumb: l.tumbOk ? Math.min(l.tumb, l.qty) : 0,
       unit: l.vend ? l.price : l.price + l.shots * SHOT, amount: lineAmt(l) })),
   };
 }

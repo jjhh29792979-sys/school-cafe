@@ -86,7 +86,7 @@ function trayHtml(o, style, pend) {
   const lines = sortLines(o.lines, KMENU).map(l => l.vend
     ? `<div style="font-size:15px;font-weight:700;margin-top:4px">자판기 계좌이체</div><div class="vend">현금 ${won(l.amount)} 전달</div>`
     : `<div class="ol"><span class="tt ${tempCls(l)}">${esc(isCouponLine(l) ? '쿠폰' : (l.temp || ''))}</span>
-        <span>${isCouponLine(l) ? esc(l.temp) + ' ' : ''}${esc(l.name)}${l.shots ? `<span class="sh">샷+${l.shots}</span>` : ''}${l.tumb ? `<span class="tu">텀블러${l.tumb}개</span>` : ''}</span>
+        <span>${isCouponLine(l) ? esc(l.temp) + ' ' : ''}${esc(l.name)}${l.shots ? `<span class="sh">샷+${l.shots}</span>` : ''}${l.tumb ? `<span class="tu">텀블러${l.tumb}개</span>` : ''}${l.take ? `<span class="tk">테이크아웃${l.take}</span>` : ''}</span>
         <span class="qq">${l.qty}${unitOf(l)}</span></div>`).join('');
   // 예약 시간 자리: 예약 먼저, 하교 후 결제 다음
   const bdg = (o.pickup ? `<span class="bdg res">⏰ 예약 ${esc(o.pickup)} 수령</span>` : '') + (later ? `<span class="bdg later">🎒 하교 후 결제</span>` : '');
@@ -146,7 +146,7 @@ function render() {
 async function poll() {
   try {
     const r = await apiGet('orders');
-    ORDERS = r.orders || []; DONE = r.done || [];
+    ORDERS = normOrders(r.orders); DONE = normOrders(r.done);
     // 서버가 이미 반영한 결제 상태는 지역 표시 정리
     ORDERS.forEach(o => { if (LOCAL.has(o.id) && LOCAL.get(o.id) === o.payStatus) LOCAL.delete(o.id); });
     const ids = new Set(ORDERS.map(o => o.id));

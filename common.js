@@ -1,6 +1,6 @@
 // 공통 기능: 저장, 설정, 서버 통신(데모 모드 포함), 화면 비율, 테마, 설정 창, 크게 보기
 // 화면 버전은 여기서 관리합니다 (config.js 는 건드리지 않아도 됨). 고칠 때 version.json 과 같이 올리세요.
-const APP_VERSION = '1.8.6';
+const APP_VERSION = '1.8.7';
 // 기본 테마: 'auto' = 날짜에 따라 자동으로 바뀜. 고정하려면 basic / xmas / ocean / spring / sunset / forest 중 하나
 const DEFAULT_THEME = 'auto';
 // 자동 테마 달력 (월-일, 위에서부터 먼저 맞는 것을 씀). 기간을 바꾸거나 줄을 더해도 됩니다.
@@ -279,6 +279,16 @@ const isCouponLine = l => /원권$/.test(String(l.temp || ''));
 const unitOf = l => l.vend ? '' : isCouponLine(l) ? '장' : (l.temp ? '잔' : '개');
 const tempCls = l => l.temp === '핫' ? 'hot' : isCouponLine(l) ? 'cp' : 'ice';
 
+// ───────── 테이크아웃 잔 ─────────
+// 시트(앱스크립트)는 그대로 두려고, 저장할 때 메뉴 이름 뒤에 ' [테이크아웃2]'처럼 붙이고 읽을 때 다시 떼어 냄
+const TAKE_RE = /\s*\[테이크아웃(\d+)\]$/;
+function takeName(l) { return l.take > 0 ? `${l.name} [테이크아웃${l.take}]` : l.name; }
+function normLine(l) {
+  const m = String(l.name || '').match(TAKE_RE);
+  return m ? Object.assign({}, l, { name: l.name.slice(0, m.index), take: Number(m[1]) }) : Object.assign({}, l, { take: Number(l.take) || 0 });
+}
+function normOrders(list) { return (list || []).map(o => Object.assign({}, o, { lines: (o.lines || []).map(normLine) })); }
+
 // 같은 메뉴끼리 모으기: 메뉴판 순서(종류 → 메뉴) → 온도(핫 → 아이스) → 샷 → 텀블러, 자판기는 맨 뒤
 function sortLines(lines, menu) {
   const cats = [], pos = {}, byName = {};
@@ -454,7 +464,7 @@ const Zoom = {
 function shiftDate(ds, n) { const d = new Date(ds + 'T12:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 const DAY_KO = ['일', '월', '화', '수', '목', '금', '토'];
 function payText(o) { const cp = (Number(o.c1000) || 0) + (Number(o.c2000) || 0) > 0; return (o.pay === 'cash' ? '현금' : '계좌') + (cp ? '·쿠폰' : ''); }
-function lineText(l) { return l.vend ? `자판기 현금 ${won(l.amount)}` : `${l.temp ? l.temp + ' ' : ''}${l.name}${l.shots ? ' 샷+' + l.shots : ''}${l.tumb ? ' 텀블러' + l.tumb : ''} ${l.qty}${unitOf(l)}`; }
+function lineText(l) { return l.vend ? `자판기 현금 ${won(l.amount)}` : `${l.temp ? l.temp + ' ' : ''}${l.name}${l.shots ? ' 샷+' + l.shots : ''}${l.tumb ? ' 텀블러' + l.tumb : ''}${l.take ? ' 테이크아웃' + l.take : ''} ${l.qty}${unitOf(l)}`; }
 // opts: { date, pickDate, actions: { restore(o), del(o) } }
 async function openHistory(opts) {
   opts = opts || {};
@@ -497,8 +507,8 @@ async function openHistory(opts) {
   const load = async () => {
     head(); $('.hist-list', el).innerHTML = '<div class="sub" style="padding:40px 0;text-align:center">불러오는 중…</div>'; $('.hist-sum', el).innerHTML = '';
     try {
-      if (date === todayStr()) { const r = await apiGet('orders'); list = (r.orders || []).concat(r.done || []).sort((a, b) => a.no - b.no); }
-      else { const r = await apiGet('history', { date }); list = r.orders || []; }
+      if (date === todayStr()) { const r = await apiGet('orders'); list = normOrders((r.orders || []).concat(r.done || [])).sort((a, b) => a.no - b.no); }
+      else { const r = await apiGet('history', { date }); list = normOrders(r.orders); }
       draw();
     } catch (e) { $('.hist-list', el).innerHTML = `<div class="sub" style="padding:40px 0;text-align:center;color:#c62828">불러오지 못했어요 (${esc(e.message)}). 서버(Code.gs)를 새 버전으로 배포했는지 확인해 주세요.</div>`; }
   };
@@ -586,7 +596,7 @@ function reportHtml(date, orders) {
   const laterU = unpaid.filter(o => o.payStatus === '하교후결제');
   const nameCell = o => o.name ? esc(o.name) : (o.nameImg && o.nameImg !== 'hand' ? `<img class="hand" src="${o.nameImg}">` : (o.nameImg ? '(손글씨)' : '(이름 없음)'));
   const lineTxt = l => l.vend ? `자판기 계좌이체 (현금 ${won(l.amount)} 교환)` :
-    `${l.temp ? `<b class="${tempCls(l)}">${esc(l.temp)}</b> ` : ''}${esc(l.name)}${l.shots ? ` <span class="tg">샷+${l.shots}</span>` : ''}${l.tumb ? ` <span class="tg">텀블러${l.tumb}</span>` : ''} × ${l.qty}${unitOf(l)} <span class="mut">${won(l.amount)}</span>`;
+    `${l.temp ? `<b class="${tempCls(l)}">${esc(l.temp)}</b> ` : ''}${esc(l.name)}${l.shots ? ` <span class="tg">샷+${l.shots}</span>` : ''}${l.tumb ? ` <span class="tg">텀블러${l.tumb}</span>` : ''}${l.take ? ` <span class="tg">테이크아웃${l.take}</span>` : ''} × ${l.qty}${unitOf(l)} <span class="mut">${won(l.amount)}</span>`;
   const discTxt = o => [Number(o.td) ? `텀블러 −${won(o.td)}` : '', Number(o.c1000) ? `쿠폰 1천×${o.c1000}` : '', Number(o.c2000) ? `쿠폰 2천×${o.c2000}` : ''].filter(Boolean).join('<br>') || '<span class="mut">—</span>';
   const statusTxt = o => gone(o) ? `<b class="del">삭제</b>${o.delReason ? `<br><span class="mut">${esc(o.delReason)}</span>` : ''}` :
     `${o.make === '완료' ? '제작 완료' : '대기'}<br>${o.payStatus === '결제완료' ? '결제 완료' : o.payStatus === '하교후결제' ? '<b class="warn">하교 후 결제</b>' : '<b class="warn">미결제</b>'}`;
@@ -630,7 +640,7 @@ ${unpaid.length ? `<tr class="ind"><td class="warn">그중 아직 결제 확인 
 async function openReport(date) {
   toast('결제 내역서를 만드는 중…', 4000);
   let orders;
-  try { const r = await apiGet('history', { date, full: '1' }); orders = (r.orders || []).slice().sort((a, b) => a.no - b.no); }
+  try { const r = await apiGet('history', { date, full: '1' }); orders = normOrders(r.orders).sort((a, b) => a.no - b.no); }
   catch (e) { toast('불러오지 못했어요: ' + esc(e.message)); return; }
   const html = reportHtml(date, orders);
   let w = null; try { w = window.open('', '_blank'); } catch (e) { }
