@@ -1,6 +1,6 @@
 // 공통 기능: 저장, 설정, 서버 통신(데모 모드 포함), 화면 비율, 테마, 설정 창, 크게 보기
 // 화면 버전은 여기서 관리합니다 (config.js 는 건드리지 않아도 됨). 고칠 때 version.json 과 같이 올리세요.
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '1.9.1';
 // 기본 테마: 'auto' = 날짜에 따라 자동으로 바뀜. 고정하려면 basic / xmas / ocean / spring / sunset / forest 중 하나
 const DEFAULT_THEME = 'auto';
 // 자동 테마 달력 (월-일, 위에서부터 먼저 맞는 것을 씀). 기간을 바꾸거나 줄을 더해도 됩니다.
@@ -208,10 +208,17 @@ async function apiPost(action, data) {
 // 데모 모드: API_URL 이 비어 있으면 이 기기 안(localStorage)에 저장 → 같은 기기의 다른 탭에서 주방 화면 확인 가능
 const Demo = {
   load() { return LS.get('demo', { cnt: {}, orders: [] }); },
+  // 데모 품절: 날짜별 저장, 월요일은 계란 품절로 시작 (서버와 같은 규칙)
+  soldout() {
+    const db = this.load(), k = todayStr(); db.sold = db.sold || {};
+    if (!(k in db.sold)) { db.sold = { [k]: new Date().getDay() === 1 ? DEFAULT_MENU.filter(m => m.name.includes('계란')).map(m => m.id) : [] }; this.save(db); }
+    return db.sold[k];
+  },
   save(d) { LS.set('demo', d); },
   get(action) {
     if (action === 'ping') return { ok: true, demo: true };
-    if (action === 'menu') return { ok: true, menu: DEFAULT_MENU };
+    if (action === 'menu') return { ok: true, menu: DEFAULT_MENU, soldout: this.soldout() };
+    if (action === 'soldout') return { ok: true, soldout: this.soldout() };
     if (action === 'orders') {
       const t = todayStr(); const os = this.load().orders.filter(o => o.date === t);
       return { ok: true, today: t, orders: os.filter(o => o.make === '대기').sort((a, b) => a.no - b.no),
@@ -237,6 +244,11 @@ const Demo = {
       return { ok: true, id: o.id, no };
     }
     if (action === 'mail') return { ok: true, demo: true };
+    if (action === 'soldout') {
+      if (String(d.pin) !== String(CONFIG.DELETE_PIN || '0814')) throw new Error('pin');
+      const k = todayStr(); let ids = this.soldout().filter(x => x !== String(d.id)); if (d.on) ids.push(String(d.id));
+      const db2 = this.load(); db2.sold = { [k]: ids }; this.save(db2); return { ok: true, soldout: ids };
+    }
     if (action === 'status') {
       const o = db.orders.find(x => x.id === d.id); if (!o) throw new Error('not found');
       if (d.field === 'pay') o.payStatus = d.value === 'paid' ? '결제완료' : (o.pay === 'cash' ? '미결제' : '입금대기');
@@ -301,6 +313,54 @@ function startVersionCheck(isIdle) {
 }
 
 // ───────── 길게 누르기 (설정 진입) ─────────
+// ───────── 품절 (오늘만, 23:59 지나면 자동 해제) ─────────
+let SOLD = LS.get('sold', { date: '', ids: [] }).date === todayStr() ? LS.get('sold').ids : [];
+const isSold = id => SOLD.includes(String(id));
+function setSold(ids) { SOLD = (ids || []).map(String); LS.set('sold', { date: todayStr(), ids: SOLD }); }
+async function refreshSold() { try { const r = await apiGet('soldout'); if (r && r.soldout) { const ch = JSON.stringify(r.soldout) !== JSON.stringify(SOLD); setSold(r.soldout); return ch; } } catch (e) { } return false; }
+// 관리자 > 품절 관리: 주문 화면처럼 메뉴를 보여 주고, 누르면 품절/해제
+async function openSoldout() {
+  let menu = ensureCoupon(LS.get('menu', null) || DEFAULT_MENU).filter(m => m.id !== 'VEND');
+  try { const r = await apiGet('menu'); if (r.menu && r.menu.length) { LS.set('menu', r.menu); menu = ensureCoupon(r.menu).filter(m => m.id !== 'VEND'); } if (r.soldout) setSold(r.soldout); } catch (e) { await refreshSold(); }
+  const cats = [...new Set(menu.map(m => m.cat))]; let cat = cats[0];
+  const wrap = document.createElement('div'); wrap.className = 'overlay sold-admin'; wrap.style.zIndex = 950;
+  const draw = () => {
+    const items = menu.filter(m => m.cat === cat);
+    wrap.innerHTML = `<div class="sa-box"><div class="sa-side"><div class="sa-logo">품절 관리</div>
+      ${cats.map(c => `<button class="tab ${c === cat ? 'on' : ''}" data-s="cat" data-v="${esc(c)}">${esc(c)}${menu.some(m => m.cat === c && isSold(m.id)) ? ' <i class="sa-dot"></i>' : ''}</button>`).join('')}</div>
+      <div class="sa-main"><div class="sa-hd"><div><div class="h1">${esc(cat)}</div><div class="sub">메뉴를 누르면 품절 / 품절 해제 · 품절은 <b>오늘 23:59</b>에 자동으로 풀려요 · 매주 월요일은 구운 계란이 품절로 시작해요</div></div>
+        <button class="btn pri" data-s="close" style="height:52px;padding:0 26px">닫기</button></div>
+      <div class="grid">${items.map(m => `<button class="card ${isSold(m.id) ? 'sold' : ''}" data-s="item" data-v="${esc(m.id)}"><div class="n">${esc(m.name)}</div>
+        <div class="p">${m.temp === 'COUPON' ? '1,000 · 2,000원' : won(m.price)}</div>${isSold(m.id) ? '<div class="soldtag">품절</div>' : ''}</button>`).join('')}</div>
+      <div class="sa-foot">오늘 품절: ${SOLD.length ? menu.filter(m => isSold(m.id)).map(m => esc(m.name)).join(', ') : '없음'}</div></div></div>`;
+  };
+  const ask = (m) => {
+    const on = !isSold(m.id);
+    const d = document.createElement('div'); d.className = 'overlay'; d.style.zIndex = 960;
+    d.innerHTML = `<div class="dialog" style="width:520px;text-align:center"><div class="h2">${esc(m.name)}</div>
+      <div style="font-size:22px;font-weight:800;margin:14px 0 6px">${on ? '정말 품절하시겠습니까?' : '품절을 해제하시겠습니까?'}</div>
+      <div class="sub" style="margin-bottom:22px">${on ? '금일 23:59분에 품절이 해제됩니다.' : '바로 주문할 수 있게 돼요.'}</div>
+      <div style="display:flex;gap:10px"><button class="btn sec big" style="flex:1" data-k="no">아니요</button><button class="btn pri big" style="flex:1" data-k="yes">${on ? '품절하기' : '품절 해제'}</button></div></div>`;
+    d.addEventListener('click', async e => {
+      const k = e.target.closest('[data-k]'); if (!k) return;
+      if (k.dataset.k === 'yes') {
+        try { const r = await apiPost('soldout', { id: m.id, on, pin: CONFIG.DELETE_PIN || CONFIG.ADMIN_PIN || '0814' }); setSold(r.soldout); toast(on ? `${m.name} · 오늘 품절` : `${m.name} · 품절 해제`); }
+        catch (err) { toast(String(err.message) === 'pin' ? '비밀번호가 맞지 않아요' : '저장하지 못했어요. 앱스크립트를 새 버전으로 배포했는지 확인해 주세요'); }
+        draw();
+      }
+      d.remove();
+    });
+    $('#stage').appendChild(d);
+  };
+  wrap.addEventListener('click', e => {
+    const x = e.target.closest('[data-s]'); if (!x) return;
+    if (x.dataset.s === 'close') { wrap.remove(); if (typeof onSoldChange === 'function') onSoldChange(); return; }
+    if (x.dataset.s === 'cat') { cat = x.dataset.v; draw(); }
+    if (x.dataset.s === 'item') { const m = menu.find(i => i.id === x.dataset.v); if (m) ask(m); }
+  });
+  draw(); $('#stage').appendChild(wrap);
+}
+
 // ───────── 쿠폰 판매 (기타 → 쿠폰, 1,000원권 / 2,000원권) ─────────
 const COUPON_ITEM = { id: 'CPN', cat: '기타', name: '쿠폰', price: 1000, temp: 'COUPON', shot: false, tumb: false, note: '1,000원권 · 2,000원권' };
 // 시트 메뉴에 쿠폰이 없으면 기타의 자판기 앞에 끼워 넣음 (시트·앱스크립트는 그대로)
@@ -365,6 +425,7 @@ function openSettings(extraButtons) {
     <div class="row-btn"><button class="btn sec" data-x="close">닫기</button><button class="btn pri" data-x="ok">확인</button></div></div>`;
   $('#stage').appendChild(wrap);
   setTimeout(() => $('#pinIn', wrap).focus(), 50);
+  $('#pinIn', wrap).addEventListener('keydown', e => { if (e.key === 'Enter') $('[data-x=ok]', wrap).click(); });   // 엔터로도 확인
   wrap.addEventListener('click', e => {
     const x = e.target.closest('[data-x]'); if (!x) return;
     if (x.dataset.x === 'close') wrap.remove();
@@ -399,7 +460,7 @@ function settingsForm(extraButtons) {
     <div class="srow"><div><b>계좌 QR 이미지 주소</b><small>기본 qr.png (GitHub에 올린 파일)</small></div><input class="field" id="qr" value="${esc(s.qrUrl)}"></div>
     <div class="srow"><div><b>서버 주소 (Apps Script)</b><small>비우면 데모 모드</small></div><input class="field" id="api" value="${esc(s.apiUrl)}"></div>
     <div class="row-btn" style="margin-top:16px">
-      <button class="btn sec" data-x="test">연결 시험</button><button class="btn sec" data-x="history">📅 지난 주문 내역</button>${extraButtons || ''}
+      <button class="btn sec" data-x="test">연결 시험</button><button class="btn sec" data-x="soldout">🚫 품절 관리</button><button class="btn sec" data-x="history">📅 지난 주문 내역</button>${extraButtons || ''}
       <span style="flex:1"></span><button class="btn sec" data-x="close">닫기</button><button class="btn pri" data-x="save">저장</button></div></div>`;
   $('#stage').appendChild(wrap);
   const before = settings().theme;
@@ -417,6 +478,7 @@ function settingsForm(extraButtons) {
     const x = e.target.closest('[data-x]'); if (!x) return;
     if (x.dataset.x === 'close') { wrap.remove(); applyTheme(); }
     if (x.dataset.x === 'testsound') { playAlarm(v2('alarm') || 'tick'); return; }
+    if (x.dataset.x === 'soldout') { wrap.remove(); applyTheme(); openSoldout(); return; }
     if (x.dataset.x === 'history') { wrap.remove(); applyTheme(); openHistory({ pickDate: true, date: shiftDate(todayStr(), -1) }); return; }
     if (x.dataset.x === 'save') {
       const ns = read(); const roleChanged = ns.role !== settings().role; saveSettings(ns);

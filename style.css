@@ -532,3 +532,18 @@ body.theme-ocean .side::after{display:none}
 /* 설정: 움직이는 장식 끄기 */
 body.fx-off #snow,body.fx-off #runner,body.fx-off #xdeco .sea .surf,body.fx-off .kdeco .chase,body.fx-off .khd-deco .chase{display:none!important}
 body.fx-off .bunt .fruit,body.fx-off .sea>i,body.fx-off .sea .ring,body.fx-off #xdeco .orn i,body.fx-off .khd-deco .orn i,body.fx-off #xdeco.sum .palm,body.fx-off #xdeco.sum .sbadge b,body.fx-off .hbadge .pop,body.fx-off .hbadge .hstar,body.fx-off .kdeco .dr,body.fx-off.theme-ocean .tray::before,body.fx-off.theme-ocean .tray::after{animation:none!important}
+
+/* 품절 */
+.card.sold{position:relative;background:#f1eef4}
+.card.sold>*:not(.soldtag){opacity:.4;filter:grayscale(1)}
+.card.sold::after{filter:grayscale(1);opacity:.4}
+.card .soldtag{position:absolute;right:14px;top:50%;transform:translateY(-50%) rotate(-12deg);border:3px solid #c0182b;color:#c0182b;font-weight:900;font-size:22px;padding:2px 12px;border-radius:10px;background:rgba(255,255,255,.92);z-index:2;box-shadow:0 2px 8px rgba(192,24,43,.25)}
+.sold-admin{display:block;background:rgba(20,12,32,.55)}
+.sa-box{position:absolute;inset:18px;background:#fff;border-radius:22px;display:flex;overflow:hidden}
+.sa-side{width:190px;background:linear-gradient(180deg,#c0182b,#8e1020);padding:20px 12px;display:flex;flex-direction:column;gap:8px;overflow:auto}
+.sa-logo{color:#fff;font-weight:900;font-size:24px;padding:4px 6px 12px}
+.sa-side .tab{color:#fff}.sa-side .tab.on{background:#fff;color:#c0182b}
+.sa-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ffd84d;vertical-align:middle}
+.sa-main{flex:1;padding:22px 26px;overflow:auto;background:#faf7fd}
+.sa-hd{display:flex;align-items:flex-start;gap:16px;justify-content:space-between;margin-bottom:14px}
+.sa-foot{margin-top:16px;font-weight:700;color:#6d6380}

@@ -67,7 +67,7 @@ function menuScr() {
   return `<div class="scr">${sideBar()}
     <div class="main"><div class="h1">${esc(S.cat)}</div>
       <div class="sub">메뉴를 누르면 온도와 개수를 고를 수 있어요 · 개인 텀블러 1잔당 ${won(TD)} 할인 (에스프레소·샷 제외)</div>
-      <div class="grid">${items.map(m => `<button class="card" data-a="menu" data-v="${esc(m.id)}">
+      <div class="grid">${items.map(m => `<button class="card ${isSold(m.id) ? 'sold' : ''}" data-a="menu" data-v="${esc(m.id)}">${isSold(m.id) ? '<div class="soldtag">품절</div>' : ''}
         <div class="n">${esc(m.name)}</div>${m.note ? `<div class="note" ${m.id === 'VEND' ? 'style="color:#6d6380;font-weight:600"' : ''}>${esc(m.note)}</div>` : ''}
         <div class="p">${m.id === 'VEND' ? '금액 직접 입력' : m.temp === 'COUPON' ? '1,000 · 2,000원' : won(m.price)}</div><div class="badges">${badges(m)}</div></button>`).join('')}</div></div>
     ${cartPanel()}</div>`;
@@ -332,7 +332,7 @@ function onAction(a, v, d, el) {
   const T = Number(d);
   switch (a) {
     case 'cat': S.cat = v; break;
-    case 'menu': { const m = byId(v); if (!m) return; if (m.id === 'VEND') { S.vendAmt = 0; S.screen = 'vend'; } else openOpt(m); break; }
+    case 'menu': { const m = byId(v); if (!m) return; if (isSold(m.id)) { toast(`${m.name}은(는) 오늘 품절이에요`); return; } if (m.id === 'VEND') { S.vendAmt = 0; S.screen = 'vend'; } else openOpt(m); break; }
     case 'opt-temp': S.opt.temp = v; break;
     case 'opt-qty': { const c = S.opt.cups; if (T > 0) c.push({ shots: 0, tumb: false, take: false }); else if (c.length > 1) c.pop(); break; }
     case 'cup-shot': { const c = S.opt.cups[Number(v)]; c.shots = Math.max(0, Math.min(9, c.shots + T)); break; }
@@ -372,7 +372,7 @@ function onAction(a, v, d, el) {
       break;
     }
     case 'pay': S.pay = v; S.screen = 'confirm'; break;
-    case 'order': if (S.pay === 'transfer') S.screen = 'qr'; else { submit(); return; } break;
+    case 'order': { const bad = S.lines.filter(l => isSold(l.id)); if (bad.length) { toast(`${bad.map(l => l.name).join(', ')} 품절이에요. 장바구니에서 빼 주세요`); S.screen = 'menu'; break; } if (S.pay === 'transfer') S.screen = 'qr'; else { submit(); return; } break; }
     case 'transferred': submit(); return;
     case 'to-cash': S.pay = 'cash'; S.screen = 'confirm'; break;
     case 'vend-key': {
@@ -471,12 +471,14 @@ async function loadMenu() {
   try {
     const r = await apiGet('menu');
     if (r.menu && r.menu.length) {
-      LS.set('menu', r.menu); MENU = ensureCoupon(r.menu);
+      LS.set('menu', r.menu); MENU = ensureCoupon(r.menu); if (r.soldout) setSold(r.soldout);
       if (!cats().includes(S.cat)) S.cat = cats()[0];
       if (S.screen === 'menu' && !S.opt) render();
     }
   } catch (e) { toast('메뉴를 불러오지 못해 저장된 메뉴로 보여요'); }
 }
+// 관리자 품절 관리 창을 닫으면 화면 다시 그리기
+function onSoldChange() { render(); }
 function init() {
   const PREVIEW = /preview/.test(location.search + location.hash);
   if (settings().role === 'kitchen' && !PREVIEW) { location.href = 'kitchen.html'; return; }
@@ -502,6 +504,9 @@ function init() {
   setInterval(tick, 1000);
   setInterval(flushQueue, 7000);
   setInterval(() => { if (S.screen === 'menu' && !S.lines.length && !S.opt) loadMenu(); }, 10 * 60 * 1000);
+  // 품절은 20초마다 확인 (다른 패드에서 바꿔도 금방 반영)
+  setInterval(async () => { if (await refreshSold() && S.screen === 'menu' && !S.opt) render(); }, 20000);
+  refreshSold().then(ch => { if (ch) render(); });
   startVersionCheck(() => S.screen === 'menu' && !S.lines.length && !S.opt);
 }
 init();
