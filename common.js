@@ -1,6 +1,6 @@
 // 공통 기능: 저장, 설정, 서버 통신(데모 모드 포함), 화면 비율, 테마, 설정 창, 크게 보기
 // 화면 버전은 여기서 관리합니다 (config.js 는 건드리지 않아도 됨). 고칠 때 version.json 과 같이 올리세요.
-const APP_VERSION = '1.8.3';
+const APP_VERSION = '1.8.6';
 // 기본 테마: 'auto' = 날짜에 따라 자동으로 바뀜. 고정하려면 basic / xmas / ocean / spring / sunset / forest 중 하나
 const DEFAULT_THEME = 'auto';
 // 자동 테마 달력 (월-일, 위에서부터 먼저 맞는 것을 씀). 기간을 바꾸거나 줄을 더해도 됩니다.
@@ -95,6 +95,15 @@ function decorate(id, opt) {
     }
   } else {
     // 직원 화면: 윗줄 바로 아래 장식 띠
+    // 크리스마스: 따로 띠를 두지 않고 '주문 확인' 윗줄 안에 가랜드·오너먼트·산타를 글자 뒤로 깔기
+    const hd = document.querySelector('.k-hd');
+    if (id === 'xmas' && hd) {
+      const x = document.createElement('div'); x.id = 'kdeco'; x.className = 'khd-deco';
+      const orn = [['#d6262f', 10], ['#f3d36b', 22], ['#2f7a4f', 14], ['#d6262f', 26], ['#f3d36b', 12], ['#2f7a4f', 20], ['#d6262f', 16], ['#f3d36b', 24], ['#2f7a4f', 12], ['#d6262f', 20]];
+      x.innerHTML = '<i class="gar"></i><div class="orn">' + orn.map((o, i) => `<i style="left:${4 + i * 10}%;height:${o[1]}px;--b:${o[0]};animation-delay:${-i * 0.6}s"></i>`).join('') + '</div>' + santaChase();
+      hd.insertBefore(x, hd.firstChild);
+      return;
+    }
     const d = document.createElement('div'); d.id = 'kdeco'; d.className = 'kdeco kd-' + id;
     let inner = '';
     if (id === 'xmas') inner = '<i class="bulbs"></i>' + santaChase();
@@ -256,14 +265,28 @@ function startVersionCheck(isIdle) {
 }
 
 // ───────── 길게 누르기 (설정 진입) ─────────
+// ───────── 쿠폰 판매 (기타 → 쿠폰, 1,000원권 / 2,000원권) ─────────
+const COUPON_ITEM = { id: 'CPN', cat: '기타', name: '쿠폰', price: 1000, temp: 'COUPON', shot: false, tumb: false, note: '1,000원권 · 2,000원권' };
+// 시트 메뉴에 쿠폰이 없으면 기타의 자판기 앞에 끼워 넣음 (시트·앱스크립트는 그대로)
+function ensureCoupon(menu) {
+  menu = (menu || []).slice();
+  if (menu.some(m => m.temp === 'COUPON' || m.id === 'CPN')) return menu;
+  const at = menu.findIndex(m => m.id === 'VEND');
+  if (at >= 0) menu.splice(at, 0, COUPON_ITEM); else menu.push(COUPON_ITEM);
+  return menu;
+}
+const isCouponLine = l => /원권$/.test(String(l.temp || ''));
+const unitOf = l => l.vend ? '' : isCouponLine(l) ? '장' : (l.temp ? '잔' : '개');
+const tempCls = l => l.temp === '핫' ? 'hot' : isCouponLine(l) ? 'cp' : 'ice';
+
 // 같은 메뉴끼리 모으기: 메뉴판 순서(종류 → 메뉴) → 온도(핫 → 아이스) → 샷 → 텀블러, 자판기는 맨 뒤
 function sortLines(lines, menu) {
   const cats = [], pos = {}, byName = {};
   (menu || []).forEach(m => { if (!cats.includes(m.cat)) cats.push(m.cat); });
   (menu || []).forEach((m, i) => { const k = cats.indexOf(m.cat) * 1000 + i; pos[m.id] = k; if (byName[m.name] == null) byName[m.name] = k; });
   const p = l => l.vend || l.id === 'VEND' ? 1e9 : (pos[l.id] != null ? pos[l.id] : (byName[l.name] != null ? byName[l.name] : 1e8));
-  const t = x => x === '핫' ? 0 : x === '아이스' ? 1 : 2;
-  return (lines || []).map((l, k) => [l, k]).sort((a, b) => p(a[0]) - p(b[0]) || String(a[0].name).localeCompare(String(b[0].name)) || t(a[0].temp) - t(b[0].temp)
+  const t = x => x === '핫' ? 0 : x === '아이스' ? 1 : 2;  // 쿠폰은 1,000원권 → 2,000원권
+  return (lines || []).map((l, k) => [l, k]).sort((a, b) => p(a[0]) - p(b[0]) || String(a[0].name).localeCompare(String(b[0].name)) || t(a[0].temp) - t(b[0].temp) || String(a[0].temp).localeCompare(String(b[0].temp))
     || (a[0].shots || 0) - (b[0].shots || 0) || (a[0].tumb || 0) - (b[0].tumb || 0) || a[1] - b[1]).map(x => x[0]);
 }
 
@@ -431,7 +454,7 @@ const Zoom = {
 function shiftDate(ds, n) { const d = new Date(ds + 'T12:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 const DAY_KO = ['일', '월', '화', '수', '목', '금', '토'];
 function payText(o) { const cp = (Number(o.c1000) || 0) + (Number(o.c2000) || 0) > 0; return (o.pay === 'cash' ? '현금' : '계좌') + (cp ? '·쿠폰' : ''); }
-function lineText(l) { return l.vend ? `자판기 현금 ${won(l.amount)}` : `${l.temp ? l.temp + ' ' : ''}${l.name}${l.shots ? ' 샷+' + l.shots : ''}${l.tumb ? ' 텀블러' + l.tumb : ''} ${l.qty}${l.temp ? '잔' : '개'}`; }
+function lineText(l) { return l.vend ? `자판기 현금 ${won(l.amount)}` : `${l.temp ? l.temp + ' ' : ''}${l.name}${l.shots ? ' 샷+' + l.shots : ''}${l.tumb ? ' 텀블러' + l.tumb : ''} ${l.qty}${unitOf(l)}`; }
 // opts: { date, pickDate, actions: { restore(o), del(o) } }
 async function openHistory(opts) {
   opts = opts || {};
@@ -563,7 +586,7 @@ function reportHtml(date, orders) {
   const laterU = unpaid.filter(o => o.payStatus === '하교후결제');
   const nameCell = o => o.name ? esc(o.name) : (o.nameImg && o.nameImg !== 'hand' ? `<img class="hand" src="${o.nameImg}">` : (o.nameImg ? '(손글씨)' : '(이름 없음)'));
   const lineTxt = l => l.vend ? `자판기 계좌이체 (현금 ${won(l.amount)} 교환)` :
-    `${l.temp ? `<b class="${l.temp === '핫' ? 'hot' : 'ice'}">${esc(l.temp)}</b> ` : ''}${esc(l.name)}${l.shots ? ` <span class="tg">샷+${l.shots}</span>` : ''}${l.tumb ? ` <span class="tg">텀블러${l.tumb}</span>` : ''} × ${l.qty}${l.temp ? '잔' : '개'} <span class="mut">${won(l.amount)}</span>`;
+    `${l.temp ? `<b class="${tempCls(l)}">${esc(l.temp)}</b> ` : ''}${esc(l.name)}${l.shots ? ` <span class="tg">샷+${l.shots}</span>` : ''}${l.tumb ? ` <span class="tg">텀블러${l.tumb}</span>` : ''} × ${l.qty}${unitOf(l)} <span class="mut">${won(l.amount)}</span>`;
   const discTxt = o => [Number(o.td) ? `텀블러 −${won(o.td)}` : '', Number(o.c1000) ? `쿠폰 1천×${o.c1000}` : '', Number(o.c2000) ? `쿠폰 2천×${o.c2000}` : ''].filter(Boolean).join('<br>') || '<span class="mut">—</span>';
   const statusTxt = o => gone(o) ? `<b class="del">삭제</b>${o.delReason ? `<br><span class="mut">${esc(o.delReason)}</span>` : ''}` :
     `${o.make === '완료' ? '제작 완료' : '대기'}<br>${o.payStatus === '결제완료' ? '결제 완료' : o.payStatus === '하교후결제' ? '<b class="warn">하교 후 결제</b>' : '<b class="warn">미결제</b>'}`;

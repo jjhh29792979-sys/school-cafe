@@ -49,8 +49,8 @@ function board() {
 }
 
 // 메뉴판 순서 (같은 메뉴끼리 모으기용). 시트 메뉴를 한 번 받아 두고, 없으면 기본 메뉴
-let KMENU = LS.get('menu', null) || DEFAULT_MENU;
-apiGet('menu').then(r => { if (r && r.menu && r.menu.length) { KMENU = r.menu; LS.set('menu', KMENU); render(); } }).catch(() => { });
+let KMENU = ensureCoupon(LS.get('menu', null) || DEFAULT_MENU);
+apiGet('menu').then(r => { if (r && r.menu && r.menu.length) { LS.set('menu', r.menu); KMENU = ensureCoupon(r.menu); render(); } }).catch(() => { });
 
 // 판 1장 = 세로 24줄(위 칸 12줄 + 아래 칸 12줄). 메뉴가 많은 카드는 필요한 줄 수만큼만 아래로 늘어남
 const U = 24, HALF = 12;
@@ -85,9 +85,9 @@ function trayHtml(o, style, pend) {
   const name = o.nameImg && o.nameImg !== 'hand' && !o.name ? `<img src="${o.nameImg}" alt="손글씨 이름">` : esc(o.name || (o.nameImg ? '(손글씨 이름)' : '(이름 없음)'));
   const lines = sortLines(o.lines, KMENU).map(l => l.vend
     ? `<div style="font-size:15px;font-weight:700;margin-top:4px">자판기 계좌이체</div><div class="vend">현금 ${won(l.amount)} 전달</div>`
-    : `<div class="ol"><span class="tt ${l.temp === '핫' ? 'hot' : 'ice'}">${esc(l.temp || '')}</span>
-        <span>${esc(l.name)}${l.shots ? `<span class="sh">샷+${l.shots}</span>` : ''}${l.tumb ? `<span class="tu">텀블러${l.tumb}개</span>` : ''}</span>
-        <span class="qq">${l.qty}${l.temp ? '잔' : '개'}</span></div>`).join('');
+    : `<div class="ol"><span class="tt ${tempCls(l)}">${esc(isCouponLine(l) ? '쿠폰' : (l.temp || ''))}</span>
+        <span>${isCouponLine(l) ? esc(l.temp) + ' ' : ''}${esc(l.name)}${l.shots ? `<span class="sh">샷+${l.shots}</span>` : ''}${l.tumb ? `<span class="tu">텀블러${l.tumb}개</span>` : ''}</span>
+        <span class="qq">${l.qty}${unitOf(l)}</span></div>`).join('');
   // 예약 시간 자리: 예약 먼저, 하교 후 결제 다음
   const bdg = (o.pickup ? `<span class="bdg res">⏰ 예약 ${esc(o.pickup)} 수령</span>` : '') + (later ? `<span class="bdg later">🎒 하교 후 결제</span>` : '');
   const payBtn = paid ? `<span class="paid">✓ ${later ? '결제 완료' : payLabel(o)}</span>`
@@ -234,7 +234,7 @@ function askDelete(o, after) {
   if (!o) return;
   let reason = '';
   const el = document.createElement('div'); el.className = 'overlay'; el.style.zIndex = 700;
-  const summary = o.lines.map(l => l.vend ? '자판기 ' + won(l.amount) : `${esc(l.temp)} ${esc(l.name)} ${l.qty}${l.temp ? '잔' : '개'}`).join(', ');
+  const summary = o.lines.map(l => l.vend ? '자판기 ' + won(l.amount) : `${esc(l.temp)} ${esc(l.name)} ${l.qty}${unitOf(l)}`).join(', ');
   el.innerHTML = `<div class="dialog" style="width:640px">
     <div class="h2" style="color:#c62828">${o.no}번 주문을 정말 삭제하시겠습니까?</div>
     <div class="sub" style="font-size:17px;margin:8px 0 16px">${esc(o.name || '손글씨 이름')} · ${summary} · ${won(o.total)}<br>시트에는 지워지지 않고 <b>'삭제'</b>와 사유가 기록돼요.</div>
