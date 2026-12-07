@@ -1,6 +1,6 @@
 // 공통 기능: 저장, 설정, 서버 통신(데모 모드 포함), 화면 비율, 테마, 설정 창, 크게 보기
 // 화면 버전은 여기서 관리합니다 (config.js 는 건드리지 않아도 됨). 고칠 때 version.json 과 같이 올리세요.
-const APP_VERSION = '1.8.7';
+const APP_VERSION = '1.8.9';
 // 기본 테마: 'auto' = 날짜에 따라 자동으로 바뀜. 고정하려면 basic / xmas / ocean / spring / sunset / forest 중 하나
 const DEFAULT_THEME = 'auto';
 // 자동 테마 달력 (월-일, 위에서부터 먼저 맞는 것을 씀). 기간을 바꾸거나 줄을 더해도 됩니다.
@@ -56,6 +56,28 @@ const SPR = {
   sleigh: '<svg viewBox="0 0 132 56" class="spr"><path d="M40 26L58 30" stroke="#7a4a26" stroke-width="1.5"/><g transform="translate(64 2) scale(.92)"><g stroke="#7a4a26" stroke-width="4" stroke-linecap="round"><path d="M14 30l-6 12M22 31l4 12M34 31l-6 12M41 30l6 12"/></g><ellipse cx="28" cy="28" rx="16" ry="9" fill="#a8693b"/><path d="M40 24l6-10" stroke="#a8693b" stroke-width="7" stroke-linecap="round"/><ellipse cx="49" cy="12" rx="7" ry="5.5" fill="#a8693b"/><circle cx="56" cy="13" r="3" fill="#ff2a3a"/><circle cx="56" cy="13" r="6" fill="rgba(255,60,70,.3)"/><circle cx="49" cy="10" r="1.3" fill="#2b1d16"/><g stroke="#6b4423" stroke-width="2" fill="none" stroke-linecap="round"><path d="M46 7q-3-6 1-9M50 7q2-6 7-6"/></g></g><circle cx="22" cy="14" r="6.5" fill="#f8d2b4"/><path d="M15 15q7 11 14 0q-2 8-7 8q-5 0-7-8z" fill="#fff"/><path d="M14 10q7-10 17-1l-2 2H16z" fill="#d6262f"/><rect x="14" y="9" width="17" height="3.4" rx="1.7" fill="#fff"/><circle cx="12" cy="5" r="3" fill="#fff"/><ellipse cx="22" cy="29" rx="11" ry="8" fill="#d6262f"/><path d="M6 27q-6-10 2-14q8-2 9 8z" fill="#b9824c"/><circle cx="7" cy="12" r="2.4" fill="#e2492b"/><path d="M4 26h40q4 0 4 5v4q0 8-10 8H14Q4 43 4 33z" fill="#b8121f"/><path d="M8 30h34" stroke="#f3c33d" stroke-width="2.5"/><path d="M2 49h44q8 0 8-7" stroke="#f3c33d" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M12 43v6M38 43v6" stroke="#f3c33d" stroke-width="3"/><circle cx="2" cy="47" r="2" fill="#f3c33d"/></svg>',
   fish: c => `<svg viewBox="0 0 40 24" class="spr"><path d="M30 12L40 3v18z" fill="${c}"/><ellipse cx="17" cy="12" rx="16" ry="10" fill="${c}"/><circle cx="8" cy="10" r="2.2" fill="#fff"/><circle cx="7.6" cy="10" r="1.1" fill="#103a5a"/><path d="M16 5q4 7 0 14" stroke="rgba(255,255,255,.55)" stroke-width="2" fill="none"/></svg>`,
 };
+// ───────── 여름 바다 장식 ─────────
+SPR.fruit = { melon: "<svg viewBox='0 0 40 30' class='fr'><path d='M2 4a18 18 0 0 0 36 0z' fill='#3f9a55'/><path d='M5 4a15 15 0 0 0 30 0z' fill='#d8f2c4'/><path d='M7 4a13 13 0 0 0 26 0z' fill='#f0505e'/><g fill='#2b1d16'><ellipse cx='14' cy='9' rx='1.2' ry='2'/><ellipse cx='20' cy='13' rx='1.2' ry='2'/><ellipse cx='26' cy='9' rx='1.2' ry='2'/></g></svg>", lemon: "<svg viewBox='0 0 30 30' class='fr'><circle cx='15' cy='15' r='13' fill='#ffd84d'/><circle cx='15' cy='15' r='10.5' fill='#fff4b0'/><g stroke='#ffd84d' stroke-width='1.6'><path d='M15 5v20M5 15h20M8 8l14 14M22 8L8 22'/></g><circle cx='15' cy='15' r='2' fill='#ffd84d'/></svg>", wedge: "<svg viewBox='0 0 34 34' class='fr'><path d='M3 4h28L17 32z' fill='#3f9a55'/><path d='M6 4h22L17 28z' fill='#d8f2c4'/><path d='M8 6h18L17 25z' fill='#f0505e'/><g fill='#2b1d16'><ellipse cx='13' cy='10' rx='1' ry='1.7'/><ellipse cx='21' cy='10' rx='1' ry='1.7'/><ellipse cx='17' cy='16' rx='1' ry='1.7'/></g></svg>" };
+SPR.palm = "<svg viewBox='0 0 130 120' class='spr'><g transform='rotate(-8 20 10)'><path d='M8 6q60-6 108 34q-56-14-108-20z' fill='#2f9a55'/><path d='M8 6q60-6 108 34' stroke='#1e6e3a' stroke-width='2' fill='none'/><path d='M30 8l4 10M50 10l4 12M70 16l2 12M88 24l0 10' stroke='#7fd29a' stroke-width='3' stroke-linecap='round'/></g><g transform='rotate(38 14 10)'><path d='M8 6q56 2 96 40q-52-18-96-26z' fill='#3fb066'/><path d='M8 6q56 2 96 40' stroke='#1e6e3a' stroke-width='2' fill='none'/></g><g transform='rotate(70 10 10)'><path d='M6 6q44 0 76 30q-42-12-76-18z' fill='#2f9a55'/></g><circle cx='112' cy='18' r='13' fill='#ffb347'/><circle cx='112' cy='18' r='10' fill='#ffd27a'/><g stroke='#ffb347' stroke-width='1.4'><path d='M112 9v18M103 18h18M106 12l12 12M118 12l-12 12'/></g></svg>";
+SPR.melonSurf = "<svg viewBox='0 0 120 110' class='spr'><ellipse cx='60' cy='100' rx='54' ry='7' fill='#ffd23f' stroke='#e0a800' stroke-width='2'/><path d='M14 100h92' stroke='#fff' stroke-width='2'/><g stroke='#8a2b2b' stroke-width='4' stroke-linecap='round'><path d='M48 80l-6 16M70 80l6 16'/></g><path d='M38 96h10M72 96h10' stroke='#e2492b' stroke-width='5' stroke-linecap='round'/><path d='M60 6L22 78q38 14 76 0z' fill='#3f9a55'/><path d='M60 12L27 74q33 11 66 0z' fill='#d8f2c4'/><path d='M60 16L31 70q29 9 58 0z' fill='#f0505e'/><g fill='#2b1d16'><ellipse cx='48' cy='58' rx='1.8' ry='3'/><ellipse cx='72' cy='58' rx='1.8' ry='3'/><ellipse cx='60' cy='64' rx='1.8' ry='3'/><ellipse cx='54' cy='46' rx='1.6' ry='2.6'/></g><g fill='#151217'><circle cx='50' cy='34' r='8'/><circle cx='70' cy='34' r='8'/></g><path d='M42 33h36' stroke='#151217' stroke-width='3'/><circle cx='47' cy='31' r='2.2' fill='rgba(255,255,255,.6)'/><circle cx='67' cy='31' r='2.2' fill='rgba(255,255,255,.6)'/><path d='M54 46q6 5 12 0' stroke='#2b1d16' stroke-width='2.4' fill='none' stroke-linecap='round'/><circle cx='45' cy='45' r='3' fill='#ff9aa8'/><circle cx='75' cy='45' r='3' fill='#ff9aa8'/><path d='M30 60q-12 2-16 14' stroke='#8a2b2b' stroke-width='4' fill='none' stroke-linecap='round'/><path d='M90 58q12 0 18 10' stroke='#8a2b2b' stroke-width='4' fill='none' stroke-linecap='round'/></svg>";
+SPR.ring = "<svg viewBox='0 0 100 70' class='spr'><defs><linearGradient id='rg' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#7fd4ff'/><stop offset='.55' stop-color='#ff8fc8'/><stop offset='1' stop-color='#ff4d9a'/></linearGradient></defs><ellipse cx='50' cy='38' rx='46' ry='28' fill='url(#rg)'/><ellipse cx='50' cy='32' rx='18' ry='9' fill='#bfe9ff'/><ellipse cx='50' cy='34' rx='18' ry='8' fill='#5ab8e8' opacity='.6'/><ellipse cx='26' cy='26' rx='9' ry='4' fill='#fff' opacity='.55' transform='rotate(-20 26 26)'/></svg>";
+SPR.pop = "<svg viewBox='0 0 30 54' class='pop'><rect x='13' y='36' width='4' height='16' rx='2' fill='#d9a877'/><path d='M3 12a12 12 0 0 1 24 0v22a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z' fill='#ff6f91'/><path d='M3 28h24v6a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z' fill='#9be38f'/><g fill='#2b1d16'><circle cx='10' cy='16' r='1.3'/><circle cx='18' cy='12' r='1.3'/><circle cx='20' cy='22' r='1.3'/><circle cx='12' cy='24' r='1.3'/></g></svg>";
+SPR.star = "<svg viewBox='0 0 30 30' class='hstar'><path d='M15 2l3.6 8.4 9 .8-6.8 6 2 8.8L15 21.4 7.2 26l2-8.8-6.8-6 9-.8z' fill='#ffcf3f' stroke='#f0a800' stroke-width='1'/></svg>";
+// 과일 가랜드: 줄은 배경, 과일은 하나씩 흔들림 (줄 모양에 맞춰 높이 계산)
+function summerTop(small) {
+  const kinds = ['melon', 'lemon', 'wedge', 'lemon', 'melon'], n = small ? 30 : 26, step = small ? 44 : 44;
+  let h = '';
+  for (let i = 0; i < n; i++) {
+    const x = i * step + 22, u = (x % 220) / 220, y = 3 + 16 * (1 - Math.pow(2 * u - 1, 2));
+    h += `<i class="fruit" style="left:${x}px;top:${y}px;animation-delay:${-(i * 0.37).toFixed(2)}s">${SPR.fruit[kinds[i % 5]]}</i>`;
+  }
+  return `<div class="bunt"><b class="str"></b>${h}</div>`;
+}
+function summerWord(w) { const cs = ['#ff6f91', '#ffb347', '#3cb8f6', '#3fb066', '#ff4d6d', '#f3a712']; return w.split('').map((ch, i) => `<b style="color:${cs[i % cs.length]}">${ch}</b>`).join(''); }
+function summerSea() {
+  return `<div class="sea"><i class="w1"></i><i class="w2"></i><div class="surf"><div class="bob">${SPR.melonSurf}</div></div><div class="ring">${SPR.ring}</div><i class="w3"></i><i class="sand"></i></div>`;
+}
+function summerBadge() { return `<div class="hbadge">${SPR.pop}<div><span>HAPPY</span><span>SUMMER</span></div>${SPR.star}</div>`; }
 function santaChase() {
   return `<div class="chase"><div class="rd">${SPR.deer}</div>
     <div class="st">${SPR.santa}<span class="say s1">거기 서~!</span><span class="say s2">잡았다!</span><span class="say s4">보따리에서 썰매 짠!</span><i class="poof"></i></div>
@@ -81,7 +103,7 @@ function decorate(id, opt) {
     }
     s.innerHTML = h; stage.appendChild(s);
     // 메뉴 화면 위쪽 길: 크리스마스 = 산타가 루돌프를 쫓아감, 바다 = 물고기
-    if (id === 'xmas' || id === 'ocean') {
+    if (id === 'xmas') {
       const r = document.createElement('div'); r.id = 'runner'; r.className = 'lane-' + id;
       r.innerHTML = id === 'xmas' ? santaChase() : fishSchool();
       stage.appendChild(r); document.body.classList.add('has-runner');
@@ -93,6 +115,12 @@ function decorate(id, opt) {
       x.innerHTML = '<div class="gar"></div><div class="orn">' + orn.map((o, i) => `<i style="left:${8 + i * 30}px;height:${o[1]}px;--b:${o[0]};animation-delay:${-i * 0.7}s"></i>`).join('') + '</div>';
       stage.appendChild(x);
     }
+    // 여름 바다: 위 과일 가랜드(흔들림) · 야자잎 · SUMMER 글자 · 아래 움직이는 파도 + 서핑하는 수박 + 튜브
+    if (id === 'ocean') {
+      const x = document.createElement('div'); x.id = 'xdeco'; x.className = 'sum';
+      x.innerHTML = summerTop() + `<div class="palm">${SPR.palm}</div><div class="sbadge">${summerWord('SUMMER')}</div>` + summerSea();
+      stage.appendChild(x);
+    }
   } else {
     // 직원 화면: 윗줄 바로 아래 장식 띠
     // 크리스마스: 따로 띠를 두지 않고 '주문 확인' 윗줄 안에 가랜드·오너먼트·산타를 글자 뒤로 깔기
@@ -102,6 +130,11 @@ function decorate(id, opt) {
       const orn = [['#d6262f', 10], ['#f3d36b', 22], ['#2f7a4f', 14], ['#d6262f', 26], ['#f3d36b', 12], ['#2f7a4f', 20], ['#d6262f', 16], ['#f3d36b', 24], ['#2f7a4f', 12], ['#d6262f', 20]];
       x.innerHTML = '<i class="gar"></i><div class="orn">' + orn.map((o, i) => `<i style="left:${4 + i * 10}%;height:${o[1]}px;--b:${o[0]};animation-delay:${-i * 0.6}s"></i>`).join('') + '</div>' + santaChase();
       hd.insertBefore(x, hd.firstChild);
+      return;
+    }
+    if (id === 'ocean' && hd) {
+      const x = document.createElement('div'); x.id = 'kdeco'; x.className = 'khd-deco khd-sum';
+      x.innerHTML = summerTop(true); hd.insertBefore(x, hd.firstChild);
       return;
     }
     const d = document.createElement('div'); d.id = 'kdeco'; d.className = 'kdeco kd-' + id;
@@ -481,7 +514,7 @@ async function openHistory(opts) {
           <input type="date" class="field" id="histDate" value="${date}" max="${todayStr()}"><button class="btn sec" data-h="next" ${date >= todayStr() ? 'disabled' : ''}>다음날 ›</button></div>
           <div class="sub">${esc(label)}</div>`
       : `<div class="h2">오늘 주문 내역 <small>${esc(label)} · 그날 모든 주문</small></div>`;
-    $('.hist-hd', el).insertAdjacentHTML('afterbegin', `<span style="float:right;display:flex;gap:8px"><button class="btn sec" style="height:52px;font-size:17px" data-h="mail">📧 메일로 보내기</button><button class="btn pri" style="height:52px;font-size:17px" data-h="report">📄 결제 내역서 (PDF)</button></span>`);
+    $('.hist-hd', el).insertAdjacentHTML('afterbegin', `<span style="float:right;display:flex;gap:8px"><button class="btn sec" style="height:52px;font-size:17px" data-h="mail">📧 메일로 보내기</button><button class="btn pri" style="height:52px;font-size:16px" data-h="report">📄 내역서 PDF<br><small style="font-size:12px;font-weight:600">삭제 주문 빼고</small></button><button class="btn pri" style="height:52px;font-size:16px;background:#6d6380" data-h="report-all">📄 내역서 PDF<br><small style="font-size:12px;font-weight:600">삭제 주문까지</small></button></span>`);
     const inp = $('#histDate', el); if (inp) inp.addEventListener('change', () => { if (inp.value) { date = inp.value > todayStr() ? todayStr() : inp.value; load(); } });
   };
   const draw = () => {
@@ -516,7 +549,8 @@ async function openHistory(opts) {
     const b = e.target.closest('[data-h]'); if (!b || b.disabled) return;
     const h = b.dataset.h;
     if (h === 'close') el.remove();
-    if (h === 'report') { openReport(date); return; }
+    if (h === 'report') { openReport(date, false); return; }       // 삭제된 주문 제외
+    if (h === 'report-all') { openReport(date, true); return; }    // 삭제된 주문도 남김
     if (h === 'mail') {
       b.disabled = true; toast('메일을 보내는 중…', 6000);
       try { const r = await apiPost('mail', { date }); toast(r.demo ? '데모 모드라 실제로 보내지 않았어요' : `보냈어요 ✓ (${(r.to || []).map(esc).join(', ')})`, 5000); }
@@ -577,7 +611,9 @@ function playAlarm(kind) {
 }
 
 // ───────── 하루 결제 내역서 (PDF로 저장) ─────────
-function reportHtml(date, orders) {
+// withDeleted: true = 삭제된 주문도 표에 남김(줄 긋고 사유 표시), false = 삭제된 주문은 표에서 뺌. 합계는 둘 다 삭제 제외
+function reportHtml(date, orders, withDeleted) {
+  if (withDeleted === undefined) withDeleted = true;
   const d = new Date(date + 'T12:00:00');
   const title = `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${DAY_KO[d.getDay()]})`;
   const gone = o => o.make === '삭제' || o.make === '취소';
@@ -600,11 +636,13 @@ function reportHtml(date, orders) {
   const discTxt = o => [Number(o.td) ? `텀블러 −${won(o.td)}` : '', Number(o.c1000) ? `쿠폰 1천×${o.c1000}` : '', Number(o.c2000) ? `쿠폰 2천×${o.c2000}` : ''].filter(Boolean).join('<br>') || '<span class="mut">—</span>';
   const statusTxt = o => gone(o) ? `<b class="del">삭제</b>${o.delReason ? `<br><span class="mut">${esc(o.delReason)}</span>` : ''}` :
     `${o.make === '완료' ? '제작 완료' : '대기'}<br>${o.payStatus === '결제완료' ? '결제 완료' : o.payStatus === '하교후결제' ? '<b class="warn">하교 후 결제</b>' : '<b class="warn">미결제</b>'}`;
-  const rows = orders.map(o => `<tr class="${gone(o) ? 'gone' : ''}"><td class="c"><b>${o.no}</b><br><span class="mut">${esc(String(o.time).slice(0, 5))}</span>${o.pickup ? `<br><span class="tg y">예약 ${esc(o.pickup)}</span>` : ''}</td>
+  const delN = orders.length - live.length;
+  const shown = withDeleted ? orders : live;
+  const rows = shown.map(o => `<tr class="${gone(o) ? 'gone' : ''}"><td class="c"><b>${o.no}</b><br><span class="mut">${esc(String(o.time).slice(0, 5))}</span>${o.pickup ? `<br><span class="tg y">예약 ${esc(o.pickup)}</span>` : ''}</td>
     <td>${nameCell(o)}</td><td>${o.lines.map(lineTxt).join('<br>')}</td><td>${discTxt(o)}</td>
     <td class="c">${o.pay === 'cash' ? '현금' : '계좌이체'}</td>
     <td class="r">${(Number(o.td) || Number(o.cd)) ? `<span class="mut"><s>${won(o.sub)}</s></span><br>` : ''}<b>${won(o.total)}</b></td><td class="c">${statusTxt(o)}</td></tr>`).join('');
-  return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>결제 내역서 ${date}</title><style>
+  return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>결제 내역서 ${date} ${withDeleted ? '삭제 포함' : '삭제 제외'}</title><style>
 @page{size:A4;margin:12mm}
 *{box-sizing:border-box}body{font-family:'Noto Sans KR','Noto Sans CJK KR','Malgun Gothic','Apple SD Gothic Neo',sans-serif;color:#1d1530;font-size:9.6pt;margin:0}
 h1{font-size:18pt;margin:0}.hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #1d1530;padding-bottom:6px;margin-bottom:8px}
@@ -621,8 +659,8 @@ th{background:#efe9f6;font-size:9pt}thead{display:table-header-group}tr{page-bre
 @media print{.pbtn{display:none}}
 </style></head><body>
 <button class="pbtn" onclick="window.print()">PDF로 저장 / 인쇄</button>
-<div class="hd"><div><h1>CAFE 쉼표 결제 내역서</h1><div class="small mut">주문 ${live.length}건${orders.length - live.length ? ` · 삭제 ${orders.length - live.length}건(합계 제외)` : ''} · 음료 ${cups}잔${eggs ? ` · 구운 계란 ${eggs}개` : ''}</div></div><div class="d">${title}</div></div>
-${orders.length ? `<table><thead><tr><th style="width:9%">번호<br>시각</th><th style="width:13%">주문자</th><th>주문 내역</th><th style="width:13%">할인</th><th style="width:9%">결제</th><th style="width:11%">금액</th><th style="width:11%">상태</th></tr></thead><tbody>${rows}</tbody></table>` : '<p style="padding:30px;text-align:center" class="mut">이 날은 주문이 없어요</p>'}
+<div class="hd"><div><h1>CAFE 쉼표 결제 내역서 <span style="font-size:11pt;font-weight:700;color:#6d6380">${withDeleted ? '(삭제 포함)' : '(삭제 제외)'}</span></h1><div class="small mut">주문 ${live.length}건${delN ? (withDeleted ? ` · 삭제 ${delN}건(표에 표시, 합계 제외)` : ` · 삭제 ${delN}건 뺌`) : ''} · 음료 ${cups}잔${eggs ? ` · 구운 계란 ${eggs}개` : ''}</div></div><div class="d">${title}</div></div>
+${shown.length ? `<table><thead><tr><th style="width:9%">번호<br>시각</th><th style="width:13%">주문자</th><th>주문 내역</th><th style="width:13%">할인</th><th style="width:9%">결제</th><th style="width:11%">금액</th><th style="width:11%">상태</th></tr></thead><tbody>${rows}</tbody></table>` : '<p style="padding:30px;text-align:center" class="mut">이 날은 주문이 없어요</p>'}
 <div class="sum"><h2>${title} 합계</h2><table>
 <tr class="big"><td>총 결제 금액</td><td class="r">${won(tot)}</td></tr>
 <tr class="ind"><td>현금 (${cashO.length}건)</td><td class="r">${won(cash)}</td></tr>
@@ -637,12 +675,12 @@ ${unpaid.length ? `<tr class="ind"><td class="warn">그중 아직 결제 확인 
 <script>window.addEventListener('load',()=>{if(!/noprint/.test(location.hash))setTimeout(()=>window.print(),400)})</script>
 </body></html>`;
 }
-async function openReport(date) {
+async function openReport(date, withDeleted) {
   toast('결제 내역서를 만드는 중…', 4000);
   let orders;
   try { const r = await apiGet('history', { date, full: '1' }); orders = normOrders(r.orders).sort((a, b) => a.no - b.no); }
   catch (e) { toast('불러오지 못했어요: ' + esc(e.message)); return; }
-  const html = reportHtml(date, orders);
+  const html = reportHtml(date, orders, !!withDeleted);
   let w = null; try { w = window.open('', '_blank'); } catch (e) { }
   if (w) { w.document.open(); w.document.write(html); w.document.close(); return; }
   // 새 창이 막힌 경우: 화면 안에서 보여 주고 인쇄

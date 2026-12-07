@@ -476,3 +476,55 @@ body.theme-ocean .tray:nth-child(4n)::before{background-image:url("data:image/sv
 .tstp.tkstp{background:#fff5e3;border-color:#f0c77a}
 .tstp.tkstp button{color:#a35f00}.tstp.tkstp b{color:#a35f00}
 .tray .tk{display:inline-block;margin-left:5px;font-size:12px;font-weight:900;padding:1px 6px;border-radius:6px;background:#ffd27a;color:#4a2a00}
+
+/* ═════════ 여름 바다 v1.8.9: 과일 가랜드 · 야자잎 · SUMMER · 움직이는 파도와 서핑 수박 ═════════ */
+#xdeco.sum .bunt{position:absolute;left:190px;right:0;top:0;height:70px;overflow:hidden}
+body.on-done #xdeco.sum .bunt{left:0}
+.bunt .str{position:absolute;left:0;right:0;top:0;height:30px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 220 30'%3E%3Cpath d='M0 3Q110 38 220 3' stroke='%23e9c9a3' stroke-width='2' fill='none'/%3E%3C/svg%3E") 0 0/220px 30px repeat-x}
+.bunt .fruit{position:absolute;width:30px;height:30px;margin-left:-15px;transform-origin:50% 0;animation:sway 2.6s ease-in-out infinite alternate}
+.bunt .fruit .fr{width:100%;height:100%;display:block}
+@keyframes sway{from{transform:rotate(-9deg)}to{transform:rotate(9deg)}}
+#xdeco.sum .palm{position:absolute;left:186px;top:-4px;width:120px;--rh:110px;transform-origin:0 0;animation:palm 4s ease-in-out infinite alternate}
+@keyframes palm{from{transform:rotate(-2deg)}to{transform:rotate(3deg)}}
+body.on-done #xdeco.sum .palm{left:0}
+#xdeco.sum .sbadge{position:absolute;right:16px;top:30px;font:900 22px/1 'Noto Sans KR',sans-serif;letter-spacing:1px;text-shadow:0 2px 0 #fff,0 3px 6px rgba(0,0,0,.12)}
+#xdeco.sum .sbadge b{display:inline-block;animation:hopw 1.6s ease-in-out infinite}
+#xdeco.sum .sbadge b:nth-child(2n){animation-delay:-.4s}#xdeco.sum .sbadge b:nth-child(3n){animation-delay:-.8s}
+@keyframes hopw{50%{transform:translateY(-3px)}}
+body.on-done #xdeco.sum .sbadge{display:none}
+/* 아래 바다 (메뉴 영역 아래) */
+#xdeco.sum .sea{position:absolute;left:190px;right:360px;bottom:0;height:118px;overflow:hidden}
+body.on-done #xdeco.sum .sea{left:0;right:0;height:150px}
+.sea>i{position:absolute;left:0;right:0}
+.sea .w1{bottom:30px;height:66px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 60' preserveAspectRatio='none'%3E%3Cpath d='M0 30Q50 6 100 30T200 30V60H0Z' fill='%239fdcfb'/%3E%3C/svg%3E") 0 0/200px 100% repeat-x;animation:wv1 7s linear infinite}
+.sea .w2{bottom:24px;height:56px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 60' preserveAspectRatio='none'%3E%3Cpath d='M0 34Q60 12 120 34T240 34V60H0Z' fill='%2345b9f3'/%3E%3Cpath d='M0 34Q60 12 120 34T240 34' stroke='%23fff' stroke-width='3' fill='none' opacity='.8'/%3E%3C/svg%3E") 0 0/240px 100% repeat-x;animation:wv2 5s linear infinite}
+.sea .w3{bottom:22px;height:24px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 40' preserveAspectRatio='none'%3E%3Cpath d='M0 22Q40 6 80 22T160 22V40H0Z' fill='%231e9be0'/%3E%3C/svg%3E") 0 0/160px 100% repeat-x;animation:wv3 4s linear infinite;z-index:3}
+.sea .sand{bottom:0;height:26px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 30' preserveAspectRatio='none'%3E%3Crect width='300' height='30' fill='%23f8e3b4'/%3E%3Ccircle cx='30' cy='14' r='5' fill='%23ffd9c2'/%3E%3Cpath d='M27 14q3-6 6 0' stroke='%23e8a888' fill='none'/%3E%3Cpath d='M70 18l3-7 3 7-6-4h6z' fill='%23ff7a59'/%3E%3Ccircle cx='110' cy='12' r='3' fill='%23fff'/%3E%3Cpath d='M150 20q6-10 12 0z' fill='%23f2b8c6'/%3E%3Cpath d='M195 10l2.5 5 5.5.5-4 3.5 1.3 5.5-5.3-3-5 3 1.2-5.5-4-3.5 5.4-.5z' fill='%23ffb347'/%3E%3Ccircle cx='240' cy='16' r='4' fill='%23c9e6f2'/%3E%3Cpath d='M268 20q5-9 10 0q-5 3-10 0z' fill='%23e6c3a0'/%3E%3C/svg%3E") 0 0/300px 26px repeat-x;z-index:4}
+@keyframes wv1{to{background-position:-200px 0}}@keyframes wv2{to{background-position:240px 0}}@keyframes wv3{to{background-position:-160px 0}}
+.sea .surf{position:absolute;bottom:26px;left:-14%;width:86px;--rh:80px;z-index:2;animation:surfRide 16s linear infinite}
+.sea .surf .bob{animation:surfBob 1.25s ease-in-out infinite alternate;transform-origin:50% 90%}
+@keyframes surfRide{from{left:-14%}to{left:106%}}
+@keyframes surfBob{0%{transform:translateY(4px) rotate(-6deg)}100%{transform:translateY(-10px) rotate(6deg)}}
+.sea .ring{position:absolute;bottom:30px;right:9%;width:70px;--rh:50px;z-index:2;animation:ringBob 2.2s ease-in-out infinite alternate}
+@keyframes ringBob{from{transform:translateY(0) rotate(-6deg)}to{transform:translateY(-8px) rotate(5deg)}}
+/* 메뉴 영역: 위 가랜드·아래 바다 자리만큼 여백, 이전 물보라·물결 배경은 끔 */
+body.theme-ocean .main{background:linear-gradient(180deg,#f3fbff,#e6f6fd);padding-top:76px;padding-bottom:128px}
+body.theme-ocean .main .h1{padding-left:70px}
+body.theme-ocean .main .sub{padding-left:70px;padding-right:0}
+body.theme-ocean .cart h3{margin-top:44px}
+body.theme-ocean .done-scr{background:radial-gradient(circle at 50% 30%,#1aa0d6,#0b3f6b)}
+body.theme-ocean .scr .body{background:none}
+body.theme-ocean .k-grid{background:linear-gradient(180deg,#eaf7fd,#d3eefa)}
+body.theme-ocean .side::after{display:none}
+/* 옆 메뉴 HAPPY SUMMER */
+.hbadge{display:flex;align-items:center;justify-content:center;gap:6px;margin:8px 0 2px;background:rgba(255,255,255,.92);border-radius:14px;padding:6px 8px}
+.hbadge .pop{width:20px;height:36px;animation:sway 2.4s ease-in-out infinite alternate;transform-origin:50% 100%}
+.hbadge div{display:flex;flex-direction:column;line-height:1.05;font-weight:900}
+.hbadge span:first-child{color:#3cb8f6;font-size:13px}.hbadge span:last-child{color:#ff8a3d;font-size:17px}
+.hbadge .hstar{width:24px;height:24px;flex:none;animation:spin 6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* 직원 화면: 윗줄 안 과일 가랜드 (글자 뒤) */
+.khd-sum .bunt{position:absolute;inset:0;overflow:hidden}
+.khd-sum .fruit{width:22px!important;height:22px!important;margin-left:-11px!important;opacity:.9}
+.khd-sum .str{opacity:.8}
+@media (prefers-reduced-motion:reduce){.bunt .fruit,.sea>i,.sea .surf,.sea .surf .bob,.sea .ring,#xdeco.sum .palm,#xdeco.sum .sbadge b,.hbadge .pop,.hbadge .hstar{animation:none!important}.sea .surf{left:40%}}

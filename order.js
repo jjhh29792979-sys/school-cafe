@@ -52,6 +52,7 @@ function sideBar() {
   return `<div class="side"><div class="logo lp" id="logo">CAFE <span class="cafe-nm">쉼표</span><small>학교 카페 주문</small></div>
     <div class="tabs">${cats().map(c => `<button class="tab ${c === S.cat ? 'on' : ''}" data-a="cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
     <div class="xbadge"><div>${'Merry'.split('').map(ch => `<b>${ch}</b>`).join('')}</div><div>${'Christmas'.split('').map(ch => `<b>${ch}</b>`).join('')}</div></div>
+    ${currentThemeId() === 'ocean' ? summerBadge() : ''}
     <button class="zoombtn" data-a="zoom">🔍 크게 보기</button></div>`;
 }
 function badges(m) {
