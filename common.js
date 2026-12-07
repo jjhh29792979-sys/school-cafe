@@ -1,6 +1,6 @@
 // 공통 기능: 저장, 설정, 서버 통신(데모 모드 포함), 화면 비율, 테마, 설정 창, 크게 보기
 // 화면 버전은 여기서 관리합니다 (config.js 는 건드리지 않아도 됨). 고칠 때 version.json 과 같이 올리세요.
-const APP_VERSION = '1.8.9';
+const APP_VERSION = '1.9.0';
 // 기본 테마: 'auto' = 날짜에 따라 자동으로 바뀜. 고정하려면 basic / xmas / ocean / spring / sunset / forest 중 하나
 const DEFAULT_THEME = 'auto';
 // 자동 테마 달력 (월-일, 위에서부터 먼저 맞는 것을 씀). 기간을 바꾸거나 줄을 더해도 됩니다.
@@ -43,6 +43,9 @@ function applyTheme(opt) {
   r.setProperty('--ac', t.ac); r.setProperty('--side', t.side); r.setProperty('--kh', t.kh);
   document.body.classList.remove(...Object.keys(THEMES).map(k => 'theme-' + k));
   document.body.classList.add('theme-' + id);
+  // 움직이는 장식: on = 기기의 '애니메이션 줄이기'와 상관없이 켜기, auto = 기기 설정 따름, off = 끄기
+  const fx = settings().fx || 'on';
+  document.body.classList.toggle('fx-on', fx === 'on'); document.body.classList.toggle('fx-off', fx === 'off');
   const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t.side;
   decorate(id, opt);
 }
@@ -159,7 +162,7 @@ const timeStr = () => new Date().toTimeString().slice(0, 8);
 function settings() {
   const saved = LS.get('settings', {}) || {};
   const s = Object.assign({
-    theme: DEFAULT_THEME, alarm: 'tick', laterAt: '14:20', resPos: 'beforeLast', ratio: '16:10', customW: 2360, customH: 1640, role: 'order', zoom: 2,
+    theme: DEFAULT_THEME, fx: 'on', alarm: 'tick', laterAt: '14:20', resPos: 'beforeLast', ratio: '16:10', customW: 2360, customH: 1640, role: 'order', zoom: 2,
     apiUrl: CONFIG.API_URL, qrUrl: CONFIG.QR_IMAGE, sound: true, poll: 4,
   }, saved);
   // 설정 화면에서 직접 고른 적이 없으면 기본 테마를 따름
@@ -380,6 +383,7 @@ function settingsForm(extraButtons) {
     <div class="h2">설정 <small>이 기기에만 저장됩니다 · 버전 ${APP_VERSION}${isDemo() ? ' · 데모 모드' : ''}</small></div>
     <div class="srow"><div><b>테마</b><small>자동 = 날짜에 따라 바뀜 · 고르면 그 테마로 고정</small></div>
       <div class="themes"><label><input type="radio" name="theme" value="auto" ${s.theme === 'auto' ? 'checked' : ''}><span><i style="background:conic-gradient(#c0182b 0 25%,#c9466a 0 50%,#0f6e8c 0 75%,#d2601a 0)"></i>자동 (지금: ${THEMES[autoTheme()].name})</span></label>${Object.entries(THEMES).map(([k, t]) => `<label><input type="radio" name="theme" value="${k}" ${k === (s.theme || DEFAULT_THEME) ? 'checked' : ''}><span><i style="background:linear-gradient(135deg,${t.side} 0 50%,${t.p} 50% 100%)"></i>${t.name}</span></label>`).join('')}</div></div>
+    <div class="srow"><div><b>움직이는 장식</b><small>눈·꽃잎·잎·낙엽·산타·파도 · '기기 설정 따름'은 컴퓨터·태블릿의 '애니메이션 줄이기'가 켜져 있으면 꺼져요</small></div>${seg('fx', [['on', '항상 켜기'], ['auto', '기기 설정 따름'], ['off', '끄기']], s.fx || 'on')}</div>
     <div class="srow"><div><b>화면 비율</b><small>갤럭시탭 16:10 · 아이패드 4:3 · 직접 입력</small></div>
       ${seg('ratio', [['auto', '자동'], ['16:10', '16:10 갤럭시탭'], ['4:3', '4:3 아이패드'], ['custom', '직접 입력']], s.ratio)}</div>
     <div class="srow"><div><b>직접 입력</b><small>화면 가로 × 세로 (아이패드 기종마다 달라요)</small></div>
@@ -399,12 +403,12 @@ function settingsForm(extraButtons) {
       <span style="flex:1"></span><button class="btn sec" data-x="close">닫기</button><button class="btn pri" data-x="save">저장</button></div></div>`;
   $('#stage').appendChild(wrap);
   const before = settings().theme;
-  wrap.addEventListener('change', e => { if (e.target.name === 'theme') { const t = Object.assign({}, LS.get('settings', {}) || {}); const keep = { theme: t.theme, themeSet: t.themeSet }; t.theme = e.target.value; t.themeSet = true; saveSettings(t); applyTheme(); t.theme = keep.theme; t.themeSet = keep.themeSet; saveSettings(t); } });
+  wrap.addEventListener('change', e => { if (e.target.name === 'fx') { document.body.classList.toggle('fx-on', e.target.value === 'on'); document.body.classList.toggle('fx-off', e.target.value === 'off'); } if (e.target.name === 'theme') { const t = Object.assign({}, LS.get('settings', {}) || {}); const keep = { theme: t.theme, themeSet: t.themeSet }; t.theme = e.target.value; t.themeSet = true; saveSettings(t); applyTheme(); t.theme = keep.theme; t.themeSet = keep.themeSet; saveSettings(t); } });
   const v2 = n => ($(`input[name=${n}]:checked`, wrap) || {}).value;
   const read = () => {
     const v = n => ($(`input[name=${n}]:checked`, wrap) || {}).value;
     return Object.assign(settings(), {
-      theme: v('theme') || DEFAULT_THEME, themeSet: true, alarm: v('alarm') || 'tick', resPos: v('resPos') || 'beforeLast', laterAt: ($('#laterAt', wrap).value || '14:20'), ratio: v('ratio'), role: v('role'), zoom: Number(v('zoom')), sound: v('sound') === '1',
+      theme: v('theme') || DEFAULT_THEME, themeSet: true, fx: v('fx') || 'on', alarm: v('alarm') || 'tick', resPos: v('resPos') || 'beforeLast', laterAt: ($('#laterAt', wrap).value || '14:20'), ratio: v('ratio'), role: v('role'), zoom: Number(v('zoom')), sound: v('sound') === '1',
       customW: Number($('#cw', wrap).value) || 2360, customH: Number($('#ch', wrap).value) || 1640,
       poll: Math.max(2, Number($('#poll', wrap).value) || 4), qrUrl: $('#qr', wrap).value.trim(), apiUrl: $('#api', wrap).value.trim(),
     });

@@ -449,7 +449,9 @@ function tick() {
   }
   const busy = S.screen !== 'menu' || S.lines.length || S.opt;
   if (!busy) { closeIdle(); return; }
-  if (!IDLE_OPEN && now - LAST_TOUCH > 60000) {
+  // 보통 1분, 계좌이체 QR 화면은 이체하는 데 시간이 걸리니 5분 동안 기다림
+  const idleMs = S.screen === 'qr' ? 5 * 60 * 1000 : 60000;
+  if (!IDLE_OPEN && now - LAST_TOUCH > idleMs) {
     const el = document.createElement('div'); el.className = 'overlay'; el.style.zIndex = 800;
     el.innerHTML = `<div class="dialog" style="width:540px;text-align:center"><div class="h2">계속 주문하시겠어요?</div>
       <div class="sub" style="font-size:18px;margin:12px 0 24px"><b id="idleN">15</b>초 뒤 처음 화면으로 돌아가요</div>
