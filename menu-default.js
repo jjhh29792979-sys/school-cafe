@@ -422,13 +422,23 @@ const DEFAULT_MENU = [
 },
 {
 "id": "E01",
-"cat": "기타",
+"cat": "디저트",
 "name": "구운 계란",
 "price": 500,
 "temp": "NONE",
 "shot": false,
 "tumb": false,
 "note": "1인당 2개 제한"
+},
+{
+"id": "B01",
+"cat": "디저트",
+"name": "커피 콩 빵",
+"price": 2000,
+"temp": "NONE",
+"shot": false,
+"tumb": false,
+"note": ""
 },
 {
 "id": "VEND",

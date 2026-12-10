@@ -8,7 +8,10 @@ function resetState() {
   Object.assign(S, { screen: 'menu', cat: cats()[0], lines: [], c: {}, name: '', nameImg: '', hand: false, pickup: '', pick: null,
     pay: null, opt: null, vendAmt: 0, done: null, confirmHome: false });
 }
-function cats() { const o = []; MENU.forEach(m => { if (!o.includes(m.cat)) o.push(m.cat); }); return o; }
+// 신메뉴로 체크한 메뉴가 있으면 맨 앞에 '신메뉴' 칸이 생김 (없으면 안 보임)
+const NEW_CAT = '신메뉴';
+function cats() { const o = []; MENU.forEach(m => { if (!o.includes(m.cat)) o.push(m.cat); }); return MENU.some(m => m.isNew) ? [NEW_CAT].concat(o) : o; }
+const catItems = c => c === NEW_CAT ? MENU.filter(m => m.isNew) : MENU.filter(m => m.cat === c);
 const byId = id => MENU.find(m => m.id === id);
 const hasVend = () => S.lines.some(l => l.vend);
 const hasDrinks = () => S.lines.some(l => !l.vend);
@@ -50,7 +53,7 @@ function render() {
 
 function sideBar() {
   return `<div class="side"><div class="logo lp" id="logo">CAFE <span class="cafe-nm">쉼표</span><small>학교 카페 주문</small></div>
-    <div class="tabs">${cats().map(c => `<button class="tab ${c === S.cat ? 'on' : ''}" data-a="cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+    <div class="tabs ${cats().length > 9 ? 'many' : ''}">${cats().map(c => `<button class="tab ${c === S.cat ? 'on' : ''} ${c === NEW_CAT ? 'newtab' : ''}" data-a="cat" data-v="${esc(c)}">${c === NEW_CAT ? '✨ ' : ''}${esc(c)}</button>`).join('')}</div>
     <div class="xbadge"><div>${'Merry'.split('').map(ch => `<b>${ch}</b>`).join('')}</div><div>${'Christmas'.split('').map(ch => `<b>${ch}</b>`).join('')}</div></div>
     ${currentThemeId() === 'ocean' ? summerBadge() : ''}
     <button class="zoombtn" data-a="zoom">🔍 크게 보기</button></div>`;
@@ -63,11 +66,11 @@ function badges(m) {
   return '';
 }
 function menuScr() {
-  const items = MENU.filter(m => m.cat === S.cat);
+  const items = catItems(S.cat);
   return `<div class="scr">${sideBar()}
-    <div class="main"><div class="h1">${esc(S.cat)}</div>
+    <div class="main"><div class="h1">${S.cat === NEW_CAT ? '✨ ' : ''}${esc(S.cat)}</div>
       <div class="sub">메뉴를 누르면 온도와 개수를 고를 수 있어요 · 개인 텀블러 1잔당 ${won(TD)} 할인 (에스프레소·샷 제외)</div>
-      <div class="grid">${items.map(m => `<button class="card ${isSold(m.id) ? 'sold' : ''}" data-a="menu" data-v="${esc(m.id)}">${isSold(m.id) ? '<div class="soldtag">품절</div>' : ''}
+      <div class="grid">${items.map(m => `<button class="card ${isSold(m.id) ? 'sold' : ''}" data-a="menu" data-v="${esc(m.id)}">${isSold(m.id) ? '<div class="soldtag">품절</div>' : ''}${m.isNew ? '<span class="newrib">NEW</span>' : ''}
         <div class="n">${esc(m.name)}</div>${m.note ? `<div class="note" ${m.id === 'VEND' ? 'style="color:#6d6380;font-weight:600"' : ''}>${esc(m.note)}</div>` : ''}
         <div class="p">${m.id === 'VEND' ? '금액 직접 입력' : m.temp === 'COUPON' ? '1,000 · 2,000원' : won(m.price)}</div><div class="badges">${badges(m)}</div></button>`).join('')}</div></div>
     ${cartPanel()}</div>`;
@@ -479,6 +482,8 @@ async function loadMenu() {
 }
 // 관리자 품절 관리 창을 닫으면 화면 다시 그리기
 function onSoldChange() { render(); }
+// 메뉴가 바뀌면(가격·추가·삭제) 다시 받기 · 장바구니에 담긴 가격은 담을 때 가격 그대로
+function onMenuChange() { loadMenu(); }
 function init() {
   const PREVIEW = /preview/.test(location.search + location.hash);
   if (settings().role === 'kitchen' && !PREVIEW) { location.href = 'kitchen.html'; return; }

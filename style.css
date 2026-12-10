@@ -547,3 +547,51 @@ body.fx-off .bunt .fruit,body.fx-off .sea>i,body.fx-off .sea .ring,body.fx-off #
 .sa-main{flex:1;padding:22px 26px;overflow:auto;background:#faf7fd}
 .sa-hd{display:flex;align-items:flex-start;gap:16px;justify-content:space-between;margin-bottom:14px}
 .sa-foot{margin-top:16px;font-weight:700;color:#6d6380}
+
+/* 메뉴 관리 */
+.sa-mode{display:inline-flex;background:#efe9f6;border-radius:14px;padding:4px;gap:4px;flex-wrap:wrap}
+.sa-mode button{height:44px;padding:0 16px;border-radius:10px;font-weight:800;font-size:15px;color:#5b2a86;background:none}
+.sa-mode button.on{background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.08)}
+.sa-meta{font-size:12.5px;color:#7a6f8a;margin-top:4px}
+.card.changed{outline:3px solid #ffd84d;outline-offset:-3px;position:relative}
+.mtag{position:absolute;right:12px;top:-10px;font-size:12px;font-weight:900;padding:3px 9px;border-radius:999px;z-index:2}
+.mtag.new{background:#3f9a55;color:#fff}.mtag.edit{background:#ffd84d;color:#4a3300}
+.oldp{color:#9a8fa8;font-size:15px;font-weight:600}
+.addcard{border:2.5px dashed #c9b8de;background:transparent!important;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#5b2a86}
+.addcard .plus{font-size:34px;font-weight:300;line-height:1}
+.sa-log{overflow:auto}.sa-log table{width:100%;border-collapse:collapse;font-size:14px;background:#fff;border-radius:12px;overflow:hidden}
+.sa-log th,.sa-log td{padding:9px 10px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}
+.sa-log th{background:#f3eef8;color:#5b2a86}.sa-log tr.today td{background:#fffbe3}
+.act{font-size:12px;padding:2px 8px;border-radius:7px;color:#fff;white-space:nowrap}.act.add{background:#3f9a55}.act.del{background:#c0182b}.act.mod{background:#b26a00}
+.medit label{display:block;font-weight:800;margin-top:12px;font-size:15px}
+.medit .field{margin-top:6px;width:100%}
+.medit .pr{display:flex;gap:6px;align-items:center;margin-top:6px}.medit .pr .field{margin-top:0;text-align:center;font-size:20px;font-weight:800}
+.medit .pr button{height:48px;min-width:58px;border-radius:10px;background:#efe9f6;color:#5b2a86;font-weight:800}
+.medit .seg2,.medit .tg2{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.medit .seg2 button,.medit .tg2 button{height:46px;padding:0 14px;border-radius:10px;border:2px solid #e3d9ef;background:#fff;font-weight:800;color:#5b2a86}
+.medit .seg2 button.on,.medit .tg2 button.on{background:#5b2a86;color:#fff;border-color:#5b2a86}
+.medit .tg2{margin-top:14px}
+.medit .row-btn{margin-top:20px}
+
+/* 숨긴 메뉴 (판매 중지) */
+.card.hidden-m{background:repeating-linear-gradient(135deg,#f4f1f7 0 10px,#ebe6f0 10px 20px)!important;position:relative}
+.card.hidden-m>*:not(.soldtag):not(.mtag){opacity:.45}
+.soldtag.hid{border-color:#6d6380;color:#6d6380;box-shadow:none}
+.act.hid{background:#6d6380}
+
+/* 신메뉴 */
+.tab.newtab{background:linear-gradient(90deg,#ffd84d,#ffb347)!important;color:#4a2a00!important;font-weight:900}
+.tab.newtab.on{box-shadow:0 0 0 3px #fff inset}
+.newrib{position:absolute;left:12px;top:-10px;background:#ff4d6d;color:#fff;font-size:11px;font-weight:900;padding:3px 9px;border-radius:999px;box-shadow:0 2px 4px rgba(0,0,0,.18);z-index:3;letter-spacing:.5px}
+.card{position:relative}
+.medit .tg2 button.newon{background:#ff8a3d;border-color:#ff8a3d}
+/* 끌어서 순서 바꾸기 */
+.dh{position:absolute;right:8px;bottom:8px;width:34px;height:34px;display:flex;align-items:center;justify-content:center;border-radius:9px;background:#efe9f6;color:#5b2a86;font-style:normal;font-size:20px;cursor:grab;touch-action:none;z-index:4}
+.sa-side .tab{position:relative}.sa-side .tab:has(.dh){padding-left:38px}
+.sa-side .tab .dh{left:4px;right:auto;top:50%;bottom:auto;transform:translateY(-50%);width:28px;height:28px;background:rgba(255,255,255,.22);color:#fff;font-size:16px}
+.sa-side .tab.on .dh{background:#f6e3e6;color:#c0182b}
+.dragging{opacity:.85;transform:scale(1.04);box-shadow:0 10px 24px rgba(0,0,0,.25)!important;z-index:20;outline:3px solid #5b2a86!important}
+.sold-admin .card .p{padding-right:40px}
+
+/* 분류가 10개 이상이면 칸을 조금 줄여서 한 화면에 다 보이게 */
+.tabs.many .tab{font-size:18px;padding:9px 14px;margin-bottom:3px}

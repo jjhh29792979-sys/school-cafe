@@ -1,6 +1,6 @@
 // 공통 기능: 저장, 설정, 서버 통신(데모 모드 포함), 화면 비율, 테마, 설정 창, 크게 보기
 // 화면 버전은 여기서 관리합니다 (config.js 는 건드리지 않아도 됨). 고칠 때 version.json 과 같이 올리세요.
-const APP_VERSION = '1.9.1';
+const APP_VERSION = '1.9.4';
 // 기본 테마: 'auto' = 날짜에 따라 자동으로 바뀜. 고정하려면 basic / xmas / ocean / spring / sunset / forest 중 하나
 const DEFAULT_THEME = 'auto';
 // 자동 테마 달력 (월-일, 위에서부터 먼저 맞는 것을 씀). 기간을 바꾸거나 줄을 더해도 됩니다.
@@ -209,16 +209,18 @@ async function apiPost(action, data) {
 const Demo = {
   load() { return LS.get('demo', { cnt: {}, orders: [] }); },
   // 데모 품절: 날짜별 저장, 월요일은 계란 품절로 시작 (서버와 같은 규칙)
+  menu() { const db = this.load(); return db.menu || DEFAULT_MENU; },
   soldout() {
     const db = this.load(), k = todayStr(); db.sold = db.sold || {};
     if (!(k in db.sold)) { db.sold = { [k]: new Date().getDay() === 1 ? DEFAULT_MENU.filter(m => m.name.includes('계란')).map(m => m.id) : [] }; this.save(db); }
     return db.sold[k];
   },
   save(d) { LS.set('demo', d); },
-  get(action) {
+  get(action, q) {
     if (action === 'ping') return { ok: true, demo: true };
-    if (action === 'menu') return { ok: true, menu: DEFAULT_MENU, soldout: this.soldout() };
-    if (action === 'soldout') return { ok: true, soldout: this.soldout() };
+    if (action === 'menu') return { ok: true, menu: this.menu().filter(m => (q && q.all === '1') || !m.hidden), soldout: this.soldout(), menuVer: this.load().mver || 0 };
+    if (action === 'soldout') return { ok: true, soldout: this.soldout(), menuVer: this.load().mver || 0 };
+    if (action === 'menuLog') return { ok: true, log: (this.load().mlog || []).slice(-40).reverse() };
     if (action === 'orders') {
       const t = todayStr(); const os = this.load().orders.filter(o => o.date === t);
       return { ok: true, today: t, orders: os.filter(o => o.make === '대기').sort((a, b) => a.no - b.no),
@@ -244,6 +246,29 @@ const Demo = {
       return { ok: true, id: o.id, no };
     }
     if (action === 'mail') return { ok: true, demo: true };
+    if (action === 'menuOrder') {
+      if (String(d.pin) !== String(CONFIG.DELETE_PIN || '0814')) throw new Error('pin');
+      const db2 = this.load(); const menu = (db2.menu || DEFAULT_MENU).slice(); const ids = d.ids || [];
+      menu.sort((a, b) => { const ia = ids.indexOf(a.id), ib = ids.indexOf(b.id); return (ia < 0 ? 1e4 : ia) - (ib < 0 ? 1e4 : ib); });
+      db2.mlog = db2.mlog || []; const now = new Date(); db2.mlog.push({ date: todayStr(), time: String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') + ':00', act: '순서 변경', id: '', name: d.what || '메뉴 순서', before: '', after: d.detail || '' });
+      db2.menu = menu; db2.mver = (db2.mver || 0) + 1; this.save(db2); return { ok: true, menu, menuVer: db2.mver };
+    }
+    if (action === 'menuSave' || action === 'menuDelete' || action === 'menuHide') {
+      if (String(d.pin) !== String(CONFIG.DELETE_PIN || '0814')) throw new Error('pin');
+      const db2 = this.load(); const menu = (db2.menu || DEFAULT_MENU).map(m => Object.assign({}, m)); db2.mlog = db2.mlog || [];
+      const now = new Date(), t = todayStr(), tm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') + ':00';
+      const txt = m => m ? [m.cat, m.name, won(m.price), m.temp, m.isNew ? '신메뉴' : ''].filter(String).join(' / ') : '';
+      if (action === 'menuHide') { const at = menu.findIndex(m => m.id === d.id); if (at < 0) throw new Error('none'); db2.mlog.push({ date: t, time: tm, act: d.hide ? '숨기기' : '다시 판매', id: d.id, name: menu[at].name, before: '판매중: ' + (menu[at].hidden ? 'N' : 'Y'), after: '판매중: ' + (d.hide ? 'N' : 'Y') }); menu[at].hidden = !!d.hide; }
+      else if (action === 'menuDelete') { const at = menu.findIndex(m => m.id === d.id); if (at < 0) throw new Error('none'); db2.mlog.push({ date: t, time: tm, act: '삭제', id: d.id, name: menu[at].name, before: txt(menu[at]), after: '' }); menu.splice(at, 1); }
+      else {
+        const it = Object.assign({}, d.item, { price: Math.max(0, Math.round(Number(d.item.price) || 0)) });
+        const at = it.id ? menu.findIndex(m => m.id === it.id) : -1;
+        if (at >= 0) { const old = menu[at]; db2.mlog.push({ date: t, time: tm, act: old.price !== it.price && old.name === it.name ? '가격 수정' : '수정', id: it.id, name: it.name, before: txt(old), after: txt(it) }); if (old.cat === it.cat) menu[at] = it; else { menu.splice(at, 1); insertByCat(menu, it); } }
+        else { let n = menu.length + 1; while (menu.some(m => m.id === 'M' + String(n).padStart(2, '0'))) n++; it.id = 'M' + String(n).padStart(2, '0'); insertByCat(menu, it); db2.mlog.push({ date: t, time: tm, act: '추가', id: it.id, name: it.name, before: '', after: txt(it) }); }
+      }
+      db2.menu = menu; db2.mver = (db2.mver || 0) + 1; this.save(db2);
+      return { ok: true, menu, menuVer: db2.mver };
+    }
     if (action === 'soldout') {
       if (String(d.pin) !== String(CONFIG.DELETE_PIN || '0814')) throw new Error('pin');
       const k = todayStr(); let ids = this.soldout().filter(x => x !== String(d.id)); if (d.on) ids.push(String(d.id));
@@ -313,51 +338,207 @@ function startVersionCheck(isIdle) {
 }
 
 // ───────── 길게 누르기 (설정 진입) ─────────
+// 메뉴 넣을 자리: 같은 분류의 맨 뒤, 새 분류면 '기타' 바로 앞 (서버 규칙과 같음)
+function insertByCat(menu, it) {
+  let at = -1; menu.forEach((m, i) => { if (m.cat === it.cat) at = i; });
+  if (at < 0) at = menu.findIndex(m => m.cat === '기타') - 1;
+  if (at < -1) at = menu.length - 1;
+  menu.splice(at + 1, 0, it);
+}
+
 // ───────── 품절 (오늘만, 23:59 지나면 자동 해제) ─────────
 let SOLD = LS.get('sold', { date: '', ids: [] }).date === todayStr() ? LS.get('sold').ids : [];
 const isSold = id => SOLD.includes(String(id));
 function setSold(ids) { SOLD = (ids || []).map(String); LS.set('sold', { date: todayStr(), ids: SOLD }); }
-async function refreshSold() { try { const r = await apiGet('soldout'); if (r && r.soldout) { const ch = JSON.stringify(r.soldout) !== JSON.stringify(SOLD); setSold(r.soldout); return ch; } } catch (e) { } return false; }
-// 관리자 > 품절 관리: 주문 화면처럼 메뉴를 보여 주고, 누르면 품절/해제
-async function openSoldout() {
-  let menu = ensureCoupon(LS.get('menu', null) || DEFAULT_MENU).filter(m => m.id !== 'VEND');
-  try { const r = await apiGet('menu'); if (r.menu && r.menu.length) { LS.set('menu', r.menu); menu = ensureCoupon(r.menu).filter(m => m.id !== 'VEND'); } if (r.soldout) setSold(r.soldout); } catch (e) { await refreshSold(); }
-  const cats = [...new Set(menu.map(m => m.cat))]; let cat = cats[0];
-  const wrap = document.createElement('div'); wrap.className = 'overlay sold-admin'; wrap.style.zIndex = 950;
-  const draw = () => {
-    const items = menu.filter(m => m.cat === cat);
-    wrap.innerHTML = `<div class="sa-box"><div class="sa-side"><div class="sa-logo">품절 관리</div>
-      ${cats.map(c => `<button class="tab ${c === cat ? 'on' : ''}" data-s="cat" data-v="${esc(c)}">${esc(c)}${menu.some(m => m.cat === c && isSold(m.id)) ? ' <i class="sa-dot"></i>' : ''}</button>`).join('')}</div>
-      <div class="sa-main"><div class="sa-hd"><div><div class="h1">${esc(cat)}</div><div class="sub">메뉴를 누르면 품절 / 품절 해제 · 품절은 <b>오늘 23:59</b>에 자동으로 풀려요 · 매주 월요일은 구운 계란이 품절로 시작해요</div></div>
-        <button class="btn pri" data-s="close" style="height:52px;padding:0 26px">닫기</button></div>
-      <div class="grid">${items.map(m => `<button class="card ${isSold(m.id) ? 'sold' : ''}" data-s="item" data-v="${esc(m.id)}"><div class="n">${esc(m.name)}</div>
-        <div class="p">${m.temp === 'COUPON' ? '1,000 · 2,000원' : won(m.price)}</div>${isSold(m.id) ? '<div class="soldtag">품절</div>' : ''}</button>`).join('')}</div>
-      <div class="sa-foot">오늘 품절: ${SOLD.length ? menu.filter(m => isSold(m.id)).map(m => esc(m.name)).join(', ') : '없음'}</div></div></div>`;
+let MENU_VER = null;   // 메뉴가 바뀌면(가격·추가·삭제) 숫자가 올라감 → 주문 패드가 메뉴를 다시 받음
+async function refreshSold() {
+  try {
+    const r = await apiGet('soldout');
+    if (r && r.soldout) {
+      let ch = JSON.stringify(r.soldout) !== JSON.stringify(SOLD); setSold(r.soldout);
+      if (r.menuVer != null) { if (MENU_VER !== null && r.menuVer !== MENU_VER && typeof onMenuChange === 'function') { onMenuChange(); ch = true; } MENU_VER = r.menuVer; }
+      return ch;
+    }
+  } catch (e) { } return false;
+}
+// 관리자 > 메뉴 관리: [메뉴 수정] 가격·이름·분류·옵션 고치기, 추가, 삭제 / [품절 관리] / [변경 기록]
+const TEMP_LABEL = { HOT_ICE: '핫·아이스', ICE_ONLY: '아이스만', HOT_ONLY: '핫만', NONE: '온도 없음' };
+function openSoldout() { openMenuAdmin('sold'); }
+// 관리자가 받은 전체 메뉴(숨김 포함) 중 판매 중인 것만 주문 패드용으로 저장
+function keepMenu(all) { LS.set('menu', (all || []).filter(m => !m.hidden)); }
+async function openMenuAdmin(mode) {
+  mode = mode || 'edit';
+  const PIN = CONFIG.DELETE_PIN || CONFIG.ADMIN_PIN || '0814';
+  let menu = ensureCoupon(LS.get('menu', null) || DEFAULT_MENU).filter(m => m.id !== 'VEND'), log = [], raw = LS.get('menu', null) || DEFAULT_MENU;
+  const load = async () => {
+    try { const r = await apiGet('menu', { all: '1' }); if (r.menu && r.menu.length) { raw = r.menu; keepMenu(r.menu); menu = ensureCoupon(r.menu).filter(m => m.id !== 'VEND'); } if (r.soldout) setSold(r.soldout); } catch (e) { await refreshSold(); }
+    try { const r = await apiGet('menuLog'); log = r.log || []; } catch (e) { log = []; }
   };
-  const ask = (m) => {
+  await load();
+  let cats = [...new Set(menu.map(m => m.cat))], cat = cats[0];
+  const today = todayStr();
+  const priceOf = t => { const m = String(t || '').match(/([\d,]+)원/); return m ? Number(m[1].replace(/,/g, '')) : null; };
+  // 오늘 바뀐 내용 표시용: 메뉴 id → { act, oldPrice }
+  const marks = () => { const mk = {}; log.filter(l => l.date === today).slice().reverse().forEach(l => { const x = mk[l.id] || (mk[l.id] = { act: l.act, oldPrice: priceOf(l.before) }); if (l.act === '추가') x.act = '추가'; x.last = l.act; }); return mk; };
+  const wrap = document.createElement('div'); wrap.className = 'overlay sold-admin'; wrap.style.zIndex = 950;
+  const fixed = m => m.id === 'CPN';   // 쿠폰은 화면에서 만든 고정 메뉴라 품절만 가능
+  const draw = () => {
+    cats = [...new Set(menu.map(m => m.cat))]; if (!cats.includes(cat)) cat = cats[0];
+    const mk = marks(), items = menu.filter(m => m.cat === cat);
+    const card = m => {
+      const x = mk[m.id], sold = isSold(m.id);
+      const tag = m.hidden ? '<div class="soldtag hid">숨김</div>' : mode === 'sold' ? (sold ? '<div class="soldtag">품절</div>' : '')
+        : x ? (x.act === '추가' ? '<span class="mtag new">오늘 새 메뉴</span>' : `<span class="mtag edit">오늘 수정</span>`) : '';
+      const old = mode === 'edit' && x && x.oldPrice != null && x.oldPrice !== m.price && x.act !== '추가' ? `<s class="oldp">${won(x.oldPrice)}</s> → ` : '';
+      return `<button class="card ${mode === 'sold' && sold ? 'sold' : ''} ${m.hidden ? 'hidden-m' : ''} ${mode === 'edit' && x ? 'changed' : ''}" data-s="item" data-v="${esc(m.id)}" data-id="${esc(m.id)}">${tag}${m.isNew ? '<span class="newrib">NEW</span>' : ''}${mode === 'edit' && !fixed(m) ? '<i class="dh" data-drag="item" title="끌어서 순서 바꾸기">⠿</i>' : ''}<div class="n">${esc(m.name)}</div>
+        <div class="sa-meta">${esc(TEMP_LABEL[m.temp] || (m.temp === 'COUPON' ? '쿠폰 종류' : ''))}${m.shot ? ' · 샷 가능' : ''}${m.tumb ? ' · 텀블러 할인' : ''}${fixed(m) ? ' · 고정 메뉴' : ''}</div>
+        <div class="p">${old}${m.temp === 'COUPON' ? '1,000 · 2,000원' : won(m.price)}</div></button>`;
+    };
+    const deleted = log.filter(l => l.date === today && l.act === '삭제');
+    const body = mode === 'log'
+      ? `<div class="sa-log">${log.length ? `<table><tr><th>날짜</th><th>시각</th><th>작업</th><th>메뉴</th><th>바꾸기 전</th><th>바꾼 뒤</th></tr>${log.map(l => `<tr class="${l.date === today ? 'today' : ''}"><td>${esc(l.date.slice(5))}</td><td>${esc(l.time.slice(0, 5))}</td><td><b class="act ${l.act === '삭제' ? 'del' : l.act === '추가' || l.act === '다시 판매' ? 'add' : l.act === '숨기기' ? 'hid' : 'mod'}">${esc(l.act)}</b></td><td>${esc(l.name)}</td><td>${esc(l.before)}</td><td>${esc(l.after)}</td></tr>`).join('')}</table>` : '<p class="sub">아직 바꾼 기록이 없어요.</p>'}</div>`
+      : `<div class="grid">${items.map(card).join('')}${mode === 'edit' ? `<button class="card addcard" data-s="add"><div class="plus">＋</div><div class="n">${esc(cat)}에 메뉴 추가</div></button>` : ''}</div>
+        ${mode === 'edit' && menu.some(m => m.hidden) ? `<div class="sa-foot">숨긴 메뉴(판매 중지): ${menu.filter(m => m.hidden).map(m => esc(m.name) + ' (' + esc(m.cat) + ')').join(', ')}</div>` : ''}
+        ${mode === 'edit' && deleted.length ? `<div class="sa-foot">오늘 삭제한 메뉴: ${deleted.map(l => `<s>${esc(l.name)}</s>`).join(', ')}</div>` : ''}
+        ${mode === 'sold' ? `<div class="sa-foot">오늘 품절: ${SOLD.length ? menu.filter(m => isSold(m.id)).map(m => esc(m.name)).join(', ') : '없음'}</div>` : ''}`;
+    const hint = { edit: '메뉴를 누르면 가격·이름·분류·옵션 수정, 숨기기(판매 중지), 삭제 · <b>⠿ 를 끌면 순서 바꾸기</b>(메뉴·분류) · 바꾸면 메뉴 시트에도 바로 반영 · <b>이미 받은 주문의 가격은 그대로</b>예요', sold: '메뉴를 누르면 품절 / 품절 해제 · 품절은 <b>오늘 23:59</b>에 자동으로 풀려요 · 매주 월요일은 구운 계란이 품절로 시작해요', log: '태블릿에서 바꾼 메뉴 기록 (최근 40개) · 오늘 기록은 노란색 · 시트의 \'메뉴변경기록\' 탭에도 남아요' }[mode];
+    wrap.innerHTML = `<div class="sa-box"><div class="sa-side"><div class="sa-logo">메뉴 관리</div>
+      ${mode === 'log' ? '' : cats.map(c => `<button class="tab ${c === cat ? 'on' : ''}" data-s="cat" data-v="${esc(c)}" data-cat="${esc(c)}">${mode === 'edit' ? '<i class="dh" data-drag="cat" title="끌어서 분류 순서 바꾸기">⠿</i>' : ''}${esc(c)}${mode === 'sold' && menu.some(m => m.cat === c && isSold(m.id)) ? ' <i class="sa-dot"></i>' : ''}${mode === 'edit' && menu.some(m => m.cat === c && mk[m.id]) ? ' <i class="sa-dot"></i>' : ''}</button>`).join('')}</div>
+      <div class="sa-main"><div class="sa-hd"><div style="flex:1;min-width:0">
+        <div class="sa-mode">${[['edit', '✏️ 메뉴 수정 · 추가 · 삭제'], ['sold', '🚫 품절 관리'], ['log', '📋 변경 기록']].map(([k, t]) => `<button class="${mode === k ? 'on' : ''}" data-s="mode" data-v="${k}">${t}</button>`).join('')}</div>
+        <div class="h1" style="margin-top:12px">${mode === 'log' ? '변경 기록' : esc(cat)}</div><div class="sub">${hint}</div></div>
+        <button class="btn pri" data-s="close" style="height:52px;padding:0 26px">닫기</button></div>${body}</div></div>`;
+  };
+  const dialog = (html, onClick) => { const d = document.createElement('div'); d.className = 'overlay'; d.style.zIndex = 960; d.innerHTML = html; d.addEventListener('click', e => onClick(e, d)); $('#stage').appendChild(d); return d; };
+  const askSold = m => {
     const on = !isSold(m.id);
-    const d = document.createElement('div'); d.className = 'overlay'; d.style.zIndex = 960;
-    d.innerHTML = `<div class="dialog" style="width:520px;text-align:center"><div class="h2">${esc(m.name)}</div>
+    dialog(`<div class="dialog" style="width:520px;text-align:center"><div class="h2">${esc(m.name)}</div>
       <div style="font-size:22px;font-weight:800;margin:14px 0 6px">${on ? '정말 품절하시겠습니까?' : '품절을 해제하시겠습니까?'}</div>
       <div class="sub" style="margin-bottom:22px">${on ? '금일 23:59분에 품절이 해제됩니다.' : '바로 주문할 수 있게 돼요.'}</div>
-      <div style="display:flex;gap:10px"><button class="btn sec big" style="flex:1" data-k="no">아니요</button><button class="btn pri big" style="flex:1" data-k="yes">${on ? '품절하기' : '품절 해제'}</button></div></div>`;
-    d.addEventListener('click', async e => {
+      <div style="display:flex;gap:10px"><button class="btn sec big" style="flex:1" data-k="no">아니요</button><button class="btn pri big" style="flex:1" data-k="yes">${on ? '품절하기' : '품절 해제'}</button></div></div>`, async (e, d) => {
       const k = e.target.closest('[data-k]'); if (!k) return;
       if (k.dataset.k === 'yes') {
-        try { const r = await apiPost('soldout', { id: m.id, on, pin: CONFIG.DELETE_PIN || CONFIG.ADMIN_PIN || '0814' }); setSold(r.soldout); toast(on ? `${m.name} · 오늘 품절` : `${m.name} · 품절 해제`); }
+        try { const r = await apiPost('soldout', { id: m.id, on, pin: PIN }); setSold(r.soldout); toast(on ? `${m.name} · 오늘 품절` : `${m.name} · 품절 해제`); }
         catch (err) { toast(String(err.message) === 'pin' ? '비밀번호가 맞지 않아요' : '저장하지 못했어요. 앱스크립트를 새 버전으로 배포했는지 확인해 주세요'); }
         draw();
       }
       d.remove();
     });
-    $('#stage').appendChild(d);
+  };
+  const edit = m => {
+    const isNew = !m; m = m || { id: '', cat, name: '', price: 0, temp: cat === '디저트' || cat === '기타' ? 'NONE' : 'HOT_ICE', shot: !(cat === '디저트' || cat === '기타'), tumb: !(cat === '디저트' || cat === '기타'), note: '' };
+    const st = Object.assign({}, m); let newCat = false;
+    const html = () => `<div class="dialog medit" style="width:620px"><div class="h2">${isNew ? '메뉴 추가' : '메뉴 수정'}</div>
+      <label>이름<input class="field" id="me-name" value="${esc(st.name)}" maxlength="40" placeholder="예: 커피 콩 빵"></label>
+      <label>분류${newCat ? `<input class="field" id="me-cat" value="" maxlength="20" placeholder="새 분류 이름 (예: 디저트)">` : `<select class="field" id="me-cat">${cats.map(c => `<option ${c === st.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}<option value="__new">＋ 새 분류 만들기…</option></select>`}</label>
+      <label>가격 <span class="sub">원</span><div class="pr"><button data-k="p-500">−500</button><button data-k="p-100">−100</button><input class="field" id="me-price" type="number" inputmode="numeric" min="0" step="100" value="${st.price}"><button data-k="p100">+100</button><button data-k="p500">+500</button></div>${!isNew && m.price !== st.price ? `<div class="sub">원래 ${won(m.price)} → <b>${won(st.price)}</b></div>` : ''}</label>
+      <label>온도<div class="seg2">${Object.keys(TEMP_LABEL).map(k => `<button class="${st.temp === k ? 'on' : ''}" data-k="t" data-v="${k}">${TEMP_LABEL[k]}</button>`).join('')}</div></label>
+      <div class="tg2"><button class="${st.shot ? 'on' : ''}" data-k="shot">${st.shot ? '✓' : '　'} 샷 추가 가능</button><button class="${st.tumb ? 'on' : ''}" data-k="tumb">${st.tumb ? '✓' : '　'} 텀블러 할인</button><button class="${st.isNew ? 'on newon' : ''}" data-k="isnew">${st.isNew ? '✓' : '　'} ✨ 신메뉴로 보여 주기</button></div>
+      <label>안내 문구 <span class="sub">(없어도 돼요)</span><input class="field" id="me-note" value="${esc(st.note || '')}" maxlength="60" placeholder="예: 1인당 2개 제한"></label>
+      <div class="row-btn">${isNew ? '' : `<button class="btn sec" data-k="del" style="color:#c0182b">🗑 삭제</button><button class="btn sec" data-k="hide" style="margin-right:auto">${m.hidden ? '👁 다시 판매' : '🙈 숨기기(판매 중지)'}</button>`}<button class="btn sec" data-k="no">취소</button><button class="btn pri" data-k="save">${isNew ? '추가하기' : '저장하기'}</button></div></div>`;
+    const read = d => { st.name = $('#me-name', d).value.trim(); const cv = $('#me-cat', d).value; if (cv !== '__new') st.cat = cv.trim(); st.price = Math.max(0, Math.round(Number($('#me-price', d).value) || 0)); st.note = $('#me-note', d).value.trim(); };
+    const d = dialog(html(), async (e, d) => {
+      const k = e.target.closest('[data-k]'); if (!k) return; const key = k.dataset.k;
+      if (['p-500', 'p-100', 'p100', 'p500', 't', 'shot', 'tumb', 'isnew'].includes(key)) {
+        read(d);
+        if (key.startsWith('p')) st.price = Math.max(0, st.price + Number(key.slice(1)));
+        if (key === 't') st.temp = k.dataset.v;
+        if (key === 'shot') st.shot = !st.shot;
+        if (key === 'tumb') st.tumb = !st.tumb;
+        if (key === 'isnew') st.isNew = !st.isNew;
+        $('.dialog', d).outerHTML = html(); bindCat(d); return;
+      }
+      if (key === 'no') { d.remove(); return; }
+      if (key === 'hide') {
+        const hide = !m.hidden;
+        dialog(`<div class="dialog" style="width:560px;text-align:center"><div class="h2">${esc(m.name)}</div><div style="font-size:22px;font-weight:800;margin:14px 0 6px">${hide ? '판매를 중지하시겠습니까?' : '다시 판매하시겠습니까?'}</div>
+          <div class="sub" style="margin-bottom:22px">${hide ? '주문 화면에서 사라져요. 메뉴 시트에는 그대로 남아 있어서(판매중 N) 언제든 다시 판매할 수 있어요.' : '주문 화면에 다시 나와요.'}</div>
+          <div style="display:flex;gap:10px"><button class="btn sec big" style="flex:1" data-k="no">아니요</button><button class="btn pri big" style="flex:1" data-k="yes">${hide ? '숨기기' : '다시 판매'}</button></div></div>`, async (e2, d2) => {
+          const k2 = e2.target.closest('[data-k]'); if (!k2) return;
+          if (k2.dataset.k === 'yes') {
+            try { const r = await apiPost('menuHide', { id: m.id, hide, pin: PIN }); keepMenu(r.menu); menu = ensureCoupon(r.menu).filter(x => x.id !== 'VEND'); toast(hide ? `${m.name} · 판매 중지(숨김)` : `${m.name} · 다시 판매`); d.remove(); await load(); draw(); }
+            catch (err) { toast(String(err.message) === 'pin' ? '비밀번호가 맞지 않아요' : '저장하지 못했어요. 앱스크립트를 새 버전으로 배포했는지 확인해 주세요'); }
+          }
+          d2.remove();
+        });
+        return;
+      }
+      if (key === 'del') {
+        dialog(`<div class="dialog" style="width:540px;text-align:center"><div class="h2">${esc(m.name)}</div><div style="font-size:22px;font-weight:800;margin:14px 0 6px">정말 삭제하시겠습니까?</div>
+          <div class="sub" style="margin-bottom:22px">메뉴 시트에서도 지워져요. 이미 받은 주문 기록과 가격은 그대로 남아요.</div>
+          <div style="display:flex;gap:10px"><button class="btn sec big" style="flex:1" data-k="no">아니요</button><button class="btn pri big" style="flex:1;background:#c0182b" data-k="yes">삭제하기</button></div></div>`, async (e2, d2) => {
+          const k2 = e2.target.closest('[data-k]'); if (!k2) return;
+          if (k2.dataset.k === 'yes') {
+            try { const r = await apiPost('menuDelete', { id: m.id, pin: PIN }); menu = ensureCoupon(r.menu).filter(x => x.id !== 'VEND'); keepMenu(r.menu); toast(`${m.name} 삭제`); d.remove(); await load(); draw(); }
+            catch (err) { toast(String(err.message) === 'pin' ? '비밀번호가 맞지 않아요' : '삭제하지 못했어요. 앱스크립트를 새 버전으로 배포했는지 확인해 주세요'); }
+          }
+          d2.remove();
+        });
+        return;
+      }
+      if (key === 'save') {
+        read(d);
+        if (!st.name || !st.cat) { toast('이름과 분류를 써 주세요'); return; }
+        try {
+          const r = await apiPost('menuSave', { pin: PIN, item: { id: st.id, cat: st.cat, name: st.name, price: st.price, temp: st.temp, shot: st.shot, tumb: st.tumb, note: st.note, isNew: !!st.isNew } });
+          keepMenu(r.menu); menu = ensureCoupon(r.menu).filter(x => x.id !== 'VEND'); cat = st.cat;
+          toast(isNew ? `${st.name} 추가` : `${st.name} 저장${m.price !== st.price ? ` · ${won(m.price)} → ${won(st.price)}` : ''}`);
+          d.remove(); await load(); draw();
+        } catch (err) { toast(String(err.message) === 'pin' ? '비밀번호가 맞지 않아요' : '저장하지 못했어요. 앱스크립트를 새 버전으로 배포했는지 확인해 주세요'); }
+      }
+    });
+    const bindCat = d => { const s = $('#me-cat', d); if (s && s.tagName === 'SELECT') s.addEventListener('change', () => { if (s.value === '__new') { read(d); newCat = true; $('.dialog', d).outerHTML = html(); bindCat(d); setTimeout(() => $('#me-cat', d).focus(), 30); } }); };
+    bindCat(d);
   };
   wrap.addEventListener('click', e => {
     const x = e.target.closest('[data-s]'); if (!x) return;
-    if (x.dataset.s === 'close') { wrap.remove(); if (typeof onSoldChange === 'function') onSoldChange(); return; }
+    if (x.dataset.s === 'close') { wrap.remove(); if (typeof onMenuChange === 'function') onMenuChange(); if (typeof onSoldChange === 'function') onSoldChange(); return; }
+    if (x.dataset.s === 'mode') { mode = x.dataset.v; draw(); }
     if (x.dataset.s === 'cat') { cat = x.dataset.v; draw(); }
-    if (x.dataset.s === 'item') { const m = menu.find(i => i.id === x.dataset.v); if (m) ask(m); }
+    if (x.dataset.s === 'add') edit(null);
+    if (x.dataset.s === 'item') {
+      const m = menu.find(i => i.id === x.dataset.v); if (!m) return;
+      if (mode === 'sold') { if (m.hidden) { toast('숨긴 메뉴예요. 메뉴 수정에서 다시 판매로 바꿔 주세요'); return; } askSold(m); }
+      else if (fixed(m)) toast('쿠폰은 고정 메뉴라 품절 관리만 할 수 있어요');
+      else edit(m);
+    }
   });
+  // ⠿ 끌어서 순서 바꾸기: 끄는 동안 손가락 아래 카드(또는 분류 칸)와 자리를 바꾸고, 놓으면 저장
+  let drag = null;
+  wrap.addEventListener('pointerdown', e => {
+    const h = e.target.closest('[data-drag]'); if (!h) return;
+    e.preventDefault(); e.stopPropagation();
+    const kind = h.dataset.drag, el = h.closest(kind === 'item' ? '.card' : '.tab');
+    drag = { kind, el, moved: false, before: [...el.parentNode.children].map(x => x.dataset.id || x.dataset.cat).join('|') };
+    el.classList.add('dragging'); try { h.setPointerCapture(e.pointerId); } catch (err) { }
+  }, true);
+  wrap.addEventListener('pointermove', e => {
+    if (!drag) return; e.preventDefault();
+    const t = document.elementFromPoint(e.clientX, e.clientY); if (!t) return;
+    const over = t.closest(drag.kind === 'item' ? '.card[data-id]' : '.tab[data-cat]');
+    if (!over || over === drag.el || over.parentNode !== drag.el.parentNode) return;
+    const sib = [...over.parentNode.children], a = sib.indexOf(drag.el), b = sib.indexOf(over);
+    over.parentNode.insertBefore(drag.el, a < b ? over.nextSibling : over); drag.moved = true;
+  });
+  const endDrag = async () => {
+    if (!drag) return; const d0 = drag; drag = null; d0.el.classList.remove('dragging');
+    const order = [...d0.el.parentNode.children].map(x => x.dataset.id || x.dataset.cat).filter(Boolean);
+    if (!d0.moved || order.join('|') === d0.before.split('|').filter(Boolean).join('|')) return;
+    // 전체 순서 만들기: 분류 순서 × 분류 안 메뉴 순서 (쿠폰은 화면용이라 빼고, 자판기는 맨 뒤 그대로)
+    const real = raw.filter(m => m.id !== 'VEND' && m.id !== 'CPN');
+    let catOrder = [...new Set(real.map(m => m.cat))];
+    if (d0.kind === 'cat') catOrder = order.filter(c => catOrder.includes(c));
+    const byCat = c => { const list = real.filter(m => m.cat === c); if (d0.kind === 'item' && c === cat) return order.map(id => list.find(m => m.id === id)).filter(Boolean).concat(list.filter(m => !order.includes(m.id))); return list; };
+    const ids = []; catOrder.forEach(c => byCat(c).forEach(m => ids.push(m.id)));
+    const what = d0.kind === 'cat' ? '분류 순서' : `${cat} 메뉴 순서`;
+    const detail = d0.kind === 'cat' ? catOrder.join(' → ') : byCat(cat).map(m => m.name).join(' → ');
+    try { const r = await apiPost('menuOrder', { pin: PIN, ids, what, detail }); raw = r.menu; keepMenu(r.menu); menu = ensureCoupon(r.menu).filter(x => x.id !== 'VEND'); toast(`${what} 저장`); await load(); }
+    catch (err) { toast(String(err.message) === 'pin' ? '비밀번호가 맞지 않아요' : '순서를 저장하지 못했어요. 앱스크립트를 새 버전으로 배포했는지 확인해 주세요'); }
+    draw();
+  };
+  wrap.addEventListener('pointerup', endDrag); wrap.addEventListener('pointercancel', endDrag);
+  // 끌고 난 뒤에는 카드 누르기(수정 창)가 열리지 않게
+  wrap.addEventListener('click', e => { if (e.target.closest('[data-drag]')) { e.stopPropagation(); e.preventDefault(); } }, true);
   draw(); $('#stage').appendChild(wrap);
 }
 
@@ -460,7 +641,7 @@ function settingsForm(extraButtons) {
     <div class="srow"><div><b>계좌 QR 이미지 주소</b><small>기본 qr.png (GitHub에 올린 파일)</small></div><input class="field" id="qr" value="${esc(s.qrUrl)}"></div>
     <div class="srow"><div><b>서버 주소 (Apps Script)</b><small>비우면 데모 모드</small></div><input class="field" id="api" value="${esc(s.apiUrl)}"></div>
     <div class="row-btn" style="margin-top:16px">
-      <button class="btn sec" data-x="test">연결 시험</button><button class="btn sec" data-x="soldout">🚫 품절 관리</button><button class="btn sec" data-x="history">📅 지난 주문 내역</button>${extraButtons || ''}
+      <button class="btn sec" data-x="test">연결 시험</button><button class="btn sec" data-x="menuadmin">🍽 메뉴 관리</button><button class="btn sec" data-x="history">📅 지난 주문 내역</button>${extraButtons || ''}
       <span style="flex:1"></span><button class="btn sec" data-x="close">닫기</button><button class="btn pri" data-x="save">저장</button></div></div>`;
   $('#stage').appendChild(wrap);
   const before = settings().theme;
@@ -478,7 +659,7 @@ function settingsForm(extraButtons) {
     const x = e.target.closest('[data-x]'); if (!x) return;
     if (x.dataset.x === 'close') { wrap.remove(); applyTheme(); }
     if (x.dataset.x === 'testsound') { playAlarm(v2('alarm') || 'tick'); return; }
-    if (x.dataset.x === 'soldout') { wrap.remove(); applyTheme(); openSoldout(); return; }
+    if (x.dataset.x === 'menuadmin') { wrap.remove(); applyTheme(); openMenuAdmin('edit'); return; }
     if (x.dataset.x === 'history') { wrap.remove(); applyTheme(); openHistory({ pickDate: true, date: shiftDate(todayStr(), -1) }); return; }
     if (x.dataset.x === 'save') {
       const ns = read(); const roleChanged = ns.role !== settings().role; saveSettings(ns);
@@ -725,7 +906,7 @@ th{background:#efe9f6;font-size:9pt}thead{display:table-header-group}tr{page-bre
 @media print{.pbtn{display:none}}
 </style></head><body>
 <button class="pbtn" onclick="window.print()">PDF로 저장 / 인쇄</button>
-<div class="hd"><div><h1>CAFE 쉼표 결제 내역서 <span style="font-size:11pt;font-weight:700;color:#6d6380">${withDeleted ? '(삭제 포함)' : '(삭제 제외)'}</span></h1><div class="small mut">주문 ${live.length}건${delN ? (withDeleted ? ` · 삭제 ${delN}건(표에 표시, 합계 제외)` : ` · 삭제 ${delN}건 뺌`) : ''} · 음료 ${cups}잔${eggs ? ` · 구운 계란 ${eggs}개` : ''}</div></div><div class="d">${title}</div></div>
+<div class="hd"><div><h1>CAFE 쉼표 결제 내역서 <span style="font-size:11pt;font-weight:700;color:#6d6380">${withDeleted ? '(삭제 포함)' : '(삭제 제외)'}</span></h1><div class="small mut">주문 ${live.length}건${delN ? (withDeleted ? ` · 삭제 ${delN}건(표에 표시, 합계 제외)` : ` · 삭제 ${delN}건 뺌`) : ''} · 음료 ${cups}잔${eggs ? ` · 디저트·기타 ${eggs}개` : ''}</div></div><div class="d">${title}</div></div>
 ${shown.length ? `<table><thead><tr><th style="width:9%">번호<br>시각</th><th style="width:13%">주문자</th><th>주문 내역</th><th style="width:13%">할인</th><th style="width:9%">결제</th><th style="width:11%">금액</th><th style="width:11%">상태</th></tr></thead><tbody>${rows}</tbody></table>` : '<p style="padding:30px;text-align:center" class="mut">이 날은 주문이 없어요</p>'}
 <div class="sum"><h2>${title} 합계</h2><table>
 <tr class="big"><td>총 결제 금액</td><td class="r">${won(tot)}</td></tr>
