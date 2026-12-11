@@ -94,7 +94,7 @@ function sumHtml(t, big) {
 }
 function cartPanel() {
   const t = totals(); const n = S.lines.filter(l => !l.vend).reduce((s, l) => s + l.qty, 0);
-  return `<div class="cart"><h3>장바구니 <span style="font-size:15px;color:#7a6f8a">${n ? n + '개' : ''}</span></h3>
+  return `<div class="cart"><h3 class="cart-hd"><span>장바구니 <span style="font-size:15px;color:#7a6f8a">${n ? n + '개' : ''}</span></span><button class="recent-btn" data-a="recent">🧾 이전 주문 내역</button></h3>
     <div class="list">${S.lines.length ? S.lines.map((l, i) => lineHtml(l, i, true)).join('') : '<div class="empty">메뉴를 눌러<br>담아 주세요</div>'}</div>
     ${sumHtml(t)}
     <div class="row-btn" style="margin-top:12px"><button class="btn sec" style="width:110px;font-size:18px" data-a="clear" ${S.lines.length ? '' : 'disabled'}>전체삭제</button>
@@ -197,8 +197,8 @@ function confirmScr() {
       <button class="btn sec" style="margin-top:12px" data-a="go" data-v="${hasVend() ? 'name' : 'pay'}">이전으로</button></div></div></div>`;
 }
 function qrScr() {
-  const t = totals(); const s = settings();
-  return `<div class="scr">${flow('qr')}<div class="body" style="align-items:center;justify-content:center;gap:40px">
+  const t = totals(); const s = settings(); const d = S.done || {};
+  return `<div class="scr">${flow('qr')}<div class="qr-ok">✅ 주문이 들어갔어요 · 주문번호 <b>${d.no || (d.failed ? '보내는 중' : '…')}</b> · 음료를 바로 만들기 시작해요</div><div class="body" style="align-items:center;justify-content:center;gap:40px;padding-top:70px">
     <div class="panel" style="width:430px;height:460px;display:flex;align-items:center;justify-content:center;flex-direction:column">
       <img src="${esc(s.qrUrl)}" style="width:340px;height:340px;object-fit:contain" onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
       <div style="display:none;font-size:18px;color:#7a6f8a;text-align:center;line-height:1.6">QR 이미지가 아직 없어요<br>오른쪽 계좌번호로 보내 주세요</div></div>
@@ -206,10 +206,9 @@ function qrScr() {
       <div class="sub" style="font-size:19px;margin:8px 0 22px">휴대폰 카메라로 QR을 찍거나 아래 계좌로 보내 주세요</div>
       <div class="panel" style="border:3px solid var(--p)"><div style="font-size:17px;color:#6d6380">${esc(CONFIG.ACCOUNT_BANK)}</div>
         <div style="font-size:38px;font-weight:900;letter-spacing:1px">${esc(CONFIG.ACCOUNT_NO)}</div>
-        <div style="display:flex;justify-content:space-between;margin-top:12px;font-size:22px;align-items:baseline"><span>보낼 금액</span><b class="P" style="font-size:32px">${won(t.total)}</b></div></div>
+        <div style="display:flex;justify-content:space-between;margin-top:12px;font-size:22px;align-items:baseline"><span>보낼 금액</span><b class="P" style="font-size:32px">${won(d.total != null ? d.total : t.total)}</b></div></div>
       <button class="btn pri big" style="width:100%;margin-top:22px" data-a="transferred">이체했어요</button>
-      <div class="row-btn" style="margin-top:12px">${hasVend() ? '' : '<button class="btn sec" style="flex:1;font-size:18px" data-a="to-cash">현금으로 바꾸기</button>'}
-        <button class="btn sec" style="flex:1;font-size:18px" data-a="go" data-v="confirm">이전</button></div></div></div></div>`;
+      <div class="sub" style="margin-top:12px;font-size:16px;text-align:center">현금으로 바꾸고 싶으면 카운터에 말해 주세요</div></div></div></div>`;
 }
 function vendScr() {
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', '⌫'];
@@ -375,8 +374,9 @@ function onAction(a, v, d, el) {
       break;
     }
     case 'pay': S.pay = v; S.screen = 'confirm'; break;
-    case 'order': { const bad = S.lines.filter(l => isSold(l.id)); if (bad.length) { toast(`${bad.map(l => l.name).join(', ')} 품절이에요. 장바구니에서 빼 주세요`); S.screen = 'menu'; break; } if (S.pay === 'transfer') S.screen = 'qr'; else { submit(); return; } break; }
-    case 'transferred': submit(); return;
+    case 'order': { const bad = S.lines.filter(l => isSold(l.id)); if (bad.length) { toast(`${bad.map(l => l.name).join(', ')} 품절이에요. 장바구니에서 빼 주세요`); S.screen = 'menu'; break; } submit(); return; }   // 계좌이체도 '주문하기'를 누르는 순간 주문이 들어감 → 그다음 QR 화면
+    case 'recent': showRecent(); return;
+    case 'transferred': S.screen = 'done'; if (S.done) S.done.at = Date.now(); Zoom.reset(); break;   // 주문은 이미 들어갔고, 주문번호 화면으로
     case 'to-cash': S.pay = 'cash'; S.screen = 'confirm'; break;
     case 'vend-key': {
       let s = String(S.vendAmt || '');
@@ -414,11 +414,11 @@ function payload() {
 }
 async function submit() {
   const p = payload(); const t = totals();
-  S.done = { clientId: p.clientId, no: null, failed: false, pay: p.pay, coupons: p.c1000 + p.c2000, vend: t.vend, name: p.name, pickup: p.pickup, at: Date.now() };
-  S.screen = 'done'; Zoom.reset(); render();
+  S.done = { clientId: p.clientId, no: null, failed: false, pay: p.pay, coupons: p.c1000 + p.c2000, vend: t.vend, name: p.name, pickup: p.pickup, at: Date.now(), total: t.total };
+  S.screen = p.pay === 'transfer' ? 'qr' : 'done'; Zoom.reset(); render();
   try {
     const r = await apiPost('order', p);
-    if (S.done && S.done.clientId === p.clientId) { S.done.no = r.no; S.done.at = Date.now(); render(); }
+    if (S.done && S.done.clientId === p.clientId) { S.done.no = r.no; if (S.screen === 'done') S.done.at = Date.now(); render(); }
   } catch (e) {
     const q = LS.get('queue', []); q.push(p); LS.set('queue', q);
     if (S.done && S.done.clientId === p.clientId) { S.done.failed = true; render(); }
@@ -479,6 +479,26 @@ async function loadMenu() {
       if (S.screen === 'menu' && !S.opt) render();
     }
   } catch (e) { toast('메뉴를 불러오지 못해 저장된 메뉴로 보여요'); }
+}
+// 이전 주문 내역: 오늘 주문 중 최근 3개 (주문번호·이름 일부·메뉴·상태)
+function maskName(n) { n = String(n || ''); if (n.length <= 1) return n; if (n.length === 2) return n[0] + '○'; return n[0] + '○'.repeat(n.length - 2) + n[n.length - 1]; }
+async function showRecent() {
+  const w = document.createElement('div'); w.className = 'overlay'; w.style.zIndex = 900;
+  const box = list => `<div class="dialog recent-box" style="width:680px"><div class="h2">🧾 이전 주문 내역 <span class="sub" style="font-size:15px">오늘 최근 3개</span></div>
+    ${list === null ? '<p class="sub" style="padding:24px 0;text-align:center">불러오는 중…</p>' : list.length ? list.map(o => {
+      const st = o.make === '완료' ? ['done', '완료'] : o.make === '삭제' || o.make === '취소' ? ['del', '취소됨'] : ['make', '만드는 중'];
+      return `<div class="rc"><div class="rc-no">${o.no}</div><div class="rc-body"><div class="rc-top"><b>${o.nameImg && !o.name ? '손글씨 이름' : esc(maskName(o.name))}</b><span class="sub">${esc(String(o.time || '').slice(0, 5))}${o.pickup ? ' · ⏰ ' + esc(o.pickup) + ' 예약' : ''}</span></div>
+        <div class="rc-lines">${normLine && o.lines ? o.lines.map(normLine).map(l => esc(lineText ? lineText(l) : l.name)).join(' · ') : ''}</div></div>
+        <div class="rc-st ${st[0]}">${st[1]}</div></div>`; }).join('') : '<p class="sub" style="padding:24px 0;text-align:center">오늘 주문이 아직 없어요</p>'}
+    <div class="sub" style="margin:10px 0 14px;font-size:14px">이름은 가운데를 가렸어요 · 주문을 바꾸거나 취소하려면 카운터에 말해 주세요</div>
+    <button class="btn pri big" style="width:100%" data-x="close">닫기</button></div>`;
+  w.innerHTML = box(null); $('#stage').appendChild(w);
+  w.addEventListener('click', e => { if (e.target.closest('[data-x=close]') || e.target === w) w.remove(); });
+  try {
+    const r = await apiGet('orders');
+    const all = (r.orders || []).concat(r.done || []).filter(o => o.make !== '삭제').sort((a, b) => b.no - a.no).slice(0, 3);
+    if (w.isConnected) w.innerHTML = box(all);
+  } catch (e) { if (w.isConnected) w.innerHTML = box([]); }
 }
 // 관리자 품절 관리 창을 닫으면 화면 다시 그리기
 function onSoldChange() { render(); }
