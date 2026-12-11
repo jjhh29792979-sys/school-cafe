@@ -1,6 +1,6 @@
 // 공통 기능: 저장, 설정, 서버 통신(데모 모드 포함), 화면 비율, 테마, 설정 창, 크게 보기
 // 화면 버전은 여기서 관리합니다 (config.js 는 건드리지 않아도 됨). 고칠 때 version.json 과 같이 올리세요.
-const APP_VERSION = '1.9.4';
+const APP_VERSION = '1.9.6';
 // 기본 테마: 'auto' = 날짜에 따라 자동으로 바뀜. 고정하려면 basic / xmas / ocean / spring / sunset / forest 중 하나
 const DEFAULT_THEME = 'auto';
 // 자동 테마 달력 (월-일, 위에서부터 먼저 맞는 것을 씀). 기간을 바꾸거나 줄을 더해도 됩니다.
@@ -162,7 +162,7 @@ const timeStr = () => new Date().toTimeString().slice(0, 8);
 function settings() {
   const saved = LS.get('settings', {}) || {};
   const s = Object.assign({
-    theme: DEFAULT_THEME, fx: 'on', alarm: 'tick', laterAt: '14:20', resPos: 'beforeLast', ratio: '16:10', customW: 2360, customH: 1640, role: 'order', zoom: 2,
+    theme: DEFAULT_THEME, fx: 'on', full: 'auto', alarm: 'tick', laterAt: '14:20', resPos: 'beforeLast', ratio: '16:10', customW: 2360, customH: 1640, role: 'order', zoom: 2,
     apiUrl: CONFIG.API_URL, qrUrl: CONFIG.QR_IMAGE, sound: true, poll: 4,
   }, saved);
   // 설정 화면에서 직접 고른 적이 없으면 기본 테마를 따름
@@ -345,6 +345,18 @@ function insertByCat(menu, it) {
   if (at < -1) at = menu.length - 1;
   menu.splice(at + 1, 0, it);
 }
+
+// ───────── 전체 화면 (주소창 숨기기) ─────────
+// 브라우저는 '사용자가 누를 때'만 전체 화면을 허락해서, 설정이 '첫 터치에 자동'이면 화면을 처음 누르는 순간 켬
+const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement) || matchMedia('(display-mode: fullscreen)').matches;
+function goFull() {
+  const el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!f) return;
+  try { const p = f.call(el, { navigationUI: 'hide' }); if (p && p.catch) p.catch(() => { }); } catch (e) { }
+}
+function exitFull() { const f = document.exitFullscreen || document.webkitExitFullscreen; if (f && (document.fullscreenElement || document.webkitFullscreenElement)) { try { const p = f.call(document); if (p && p.catch) p.catch(() => { }); } catch (e) { } } }
+// (관리자 로고·제목을 길게 누를 때는 건너뜀: 화면 크기가 바뀌면 길게 누르기가 끊겨서)
+document.addEventListener('pointerdown', e => { if ((settings().full || 'auto') === 'auto' && !isFull() && !(e.target.closest && e.target.closest('.lp, .overlay'))) goFull(); }, true);   // 설정 창 안에서 누를 때도 건너뜀
 
 // ───────── 품절 (오늘만, 23:59 지나면 자동 해제) ─────────
 let SOLD = LS.get('sold', { date: '', ids: [] }).date === todayStr() ? LS.get('sold').ids : [];
@@ -626,6 +638,7 @@ function settingsForm(extraButtons) {
     <div class="srow"><div><b>테마</b><small>자동 = 날짜에 따라 바뀜 · 고르면 그 테마로 고정</small></div>
       <div class="themes"><label><input type="radio" name="theme" value="auto" ${s.theme === 'auto' ? 'checked' : ''}><span><i style="background:conic-gradient(#c0182b 0 25%,#c9466a 0 50%,#0f6e8c 0 75%,#d2601a 0)"></i>자동 (지금: ${THEMES[autoTheme()].name})</span></label>${Object.entries(THEMES).map(([k, t]) => `<label><input type="radio" name="theme" value="${k}" ${k === (s.theme || DEFAULT_THEME) ? 'checked' : ''}><span><i style="background:linear-gradient(135deg,${t.side} 0 50%,${t.p} 50% 100%)"></i>${t.name}</span></label>`).join('')}</div></div>
     <div class="srow"><div><b>움직이는 장식</b><small>눈·꽃잎·잎·낙엽·산타·파도 · '기기 설정 따름'은 컴퓨터·태블릿의 '애니메이션 줄이기'가 켜져 있으면 꺼져요</small></div>${seg('fx', [['on', '항상 켜기'], ['auto', '기기 설정 따름'], ['off', '끄기']], s.fx || 'on')}</div>
+    <div class="srow"><div><b>전체 화면</b><small>주소창 없이 화면 가득 · '첫 터치에 자동'은 새로고침 뒤에도 화면을 처음 누를 때 다시 전체 화면이 돼요</small></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${seg('full', [['auto', '첫 터치에 자동'], ['off', '끄기']], s.full || 'auto')}<button class="btn sec" data-x="full" style="height:44px">${isFull() ? '전체 화면 끝내기' : '⛶ 지금 전체 화면'}</button></div></div>
     <div class="srow"><div><b>화면 비율</b><small>갤럭시탭 16:10 · 아이패드 4:3 · 직접 입력</small></div>
       ${seg('ratio', [['auto', '자동'], ['16:10', '16:10 갤럭시탭'], ['4:3', '4:3 아이패드'], ['custom', '직접 입력']], s.ratio)}</div>
     <div class="srow"><div><b>직접 입력</b><small>화면 가로 × 세로 (아이패드 기종마다 달라요)</small></div>
@@ -650,7 +663,7 @@ function settingsForm(extraButtons) {
   const read = () => {
     const v = n => ($(`input[name=${n}]:checked`, wrap) || {}).value;
     return Object.assign(settings(), {
-      theme: v('theme') || DEFAULT_THEME, themeSet: true, fx: v('fx') || 'on', alarm: v('alarm') || 'tick', resPos: v('resPos') || 'beforeLast', laterAt: ($('#laterAt', wrap).value || '14:20'), ratio: v('ratio'), role: v('role'), zoom: Number(v('zoom')), sound: v('sound') === '1',
+      theme: v('theme') || DEFAULT_THEME, themeSet: true, fx: v('fx') || 'on', full: v('full') || 'auto', alarm: v('alarm') || 'tick', resPos: v('resPos') || 'beforeLast', laterAt: ($('#laterAt', wrap).value || '14:20'), ratio: v('ratio'), role: v('role'), zoom: Number(v('zoom')), sound: v('sound') === '1',
       customW: Number($('#cw', wrap).value) || 2360, customH: Number($('#ch', wrap).value) || 1640,
       poll: Math.max(2, Number($('#poll', wrap).value) || 4), qrUrl: $('#qr', wrap).value.trim(), apiUrl: $('#api', wrap).value.trim(),
     });
@@ -659,6 +672,7 @@ function settingsForm(extraButtons) {
     const x = e.target.closest('[data-x]'); if (!x) return;
     if (x.dataset.x === 'close') { wrap.remove(); applyTheme(); }
     if (x.dataset.x === 'testsound') { playAlarm(v2('alarm') || 'tick'); return; }
+    if (x.dataset.x === 'full') { if (isFull()) exitFull(); else goFull(); setTimeout(() => { x.textContent = isFull() ? '전체 화면 끝내기' : '⛶ 지금 전체 화면'; }, 400); return; }
     if (x.dataset.x === 'menuadmin') { wrap.remove(); applyTheme(); openMenuAdmin('edit'); return; }
     if (x.dataset.x === 'history') { wrap.remove(); applyTheme(); openHistory({ pickDate: true, date: shiftDate(todayStr(), -1) }); return; }
     if (x.dataset.x === 'save') {
